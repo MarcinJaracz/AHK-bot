@@ -2,7 +2,7 @@
 #SingleInstance Force
 
 
-WERSJA := "1.0.2"
+WERSJA := "1.1.0"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; Wywołaj przy starcie (w tle lub przed pokazaniem GUI)
@@ -1717,29 +1717,82 @@ SyncFigInventoryEditor("")
 ; --- 5. OKNO: WYPRAWY ---
 global wypGui := Gui(, "Wyprawy — sprawdzanie i odbiór kart")
 wypGui.SetFont("s10", "Segoe UI")
+wypGui.MenuBar := CreateSharedMenuBar()
+wypGui.MarginX := 16
+wypGui.MarginY := 14
 
 global wyp := Map()
-wypGui.Add("Text", "xm ym w460", "Link do profilu lub ID użytkownika (zapisuje się w pliku konfiguracyjnym):")
-wyp["urlInput"] := wypGui.Add("Edit", "xm y+6 w460", ReadExpProfileUrl())
-DllCall("User32\SendMessageW", "Ptr", wyp["urlInput"].Hwnd, "UInt", 0x1501, "Ptr", 1, "Str", "np. https://alter.sanakan.pl/user/{id}/expeditions")
+global wypRows := []
+wypTableW := 640
 
-wyp["bgWatchChk"] := wypGui.Add("CheckBox", "xm y+8 w460", "Sprawdzaj w tle czy jakaś karta zakończyła wyprawę i otrzymuj powiadomienia")
+wyp["bgWatchChk"] := wypGui.Add("CheckBox", "xm ym w" wypTableW, "Sprawdzaj w tle czy jakaś karta zakończyła wyprawę i otrzymuj powiadomienia")
 wyp["bgWatchChk"].Value := bgExpWatchEnabled ? 1 : 0
 wyp["bgWatchChk"].OnEvent("Click", ToggleBgExpWatchAction)
 
-wyp["checkBtn"] := wypGui.Add("Button", "xm y+10 w145 h32 Default", "Sprawdź wyprawy")
-wyp["saveUrlBtn"] := wypGui.Add("Button", "x+10 yp w145 h32", "Zapisz link")
-wyp["pullBtn"] := wypGui.Add("Button", "x+10 yp w150 h32 Disabled", "Ściągnij karty")
+wypBtnW := (wypTableW - 10) // 2
+wyp["checkBtn"] := wypGui.Add("Button", "xm y+10 w" wypBtnW " h32 Default", "Sprawdź wyprawy")
+wyp["pullBtn"] := wypGui.Add("Button", "x+10 yp w" wypBtnW " h32 Disabled", "Ściągnij wszystkie gotowe")
 
-wyp["statusText"] := wypGui.Add("Text", "xm y+12 w460 c222222", "Status: jeszcze nie sprawdzono. Kanał: #przygody")
-wyp["cmdsEdit"] := wypGui.Add("Edit", "xm y+6 w460 h120 +Multi +ReadOnly +HScroll +VScroll", "")
-wyp["cmdsEdit"].SetFont("s9.5", "Consolas")
+wyp["statusText"] := wypGui.Add("Text", "xm y+10 w" wypTableW " c333333", "Status: jeszcze nie sprawdzono. Kanał: #przygody")
 
-wyp["stopBtn"] := wypGui.Add("Button", "xm y+10 w145 h30 Disabled", "Zatrzymaj (F9)")
-wyp["backBtn"] := wypGui.Add("Button", "x+10 yp w305 h30", "← Powrót do menu głównego")
+; --- Nagłówek tabeli (6 kolumn + przycisk Kopiuj) ---
+tblX := 16
+tblY := 124
+rowH := 28
+
+wypGui.Add("Text", "x" tblX " y" tblY " w" wypTableW " h26 Background2A2D34", "")
+wypGui.SetFont("s8.5 Bold", "Segoe UI")
+wypGui.Add("Text", "x" (tblX + 8)   " y" (tblY + 5) " w68  h16 cB0B5BC BackgroundTrans", "WID")
+wypGui.Add("Text", "x" (tblX + 80)  " y" (tblY + 5) " w155 h16 cB0B5BC BackgroundTrans", "NAZWA")
+wypGui.Add("Text", "x" (tblX + 240) " y" (tblY + 5) " w105 h16 cB0B5BC BackgroundTrans", "TYP")
+wypGui.Add("Text", "x" (tblX + 350) " y" (tblY + 5) " w75  h16 cB0B5BC BackgroundTrans", "TRWA")
+wypGui.Add("Text", "x" (tblX + 430) " y" (tblY + 5) " w75  h16 cB0B5BC BackgroundTrans", "ZOSTAŁO")
+wypGui.Add("Text", "x" (tblX + 510) " y" (tblY + 5) " w72  h16 cB0B5BC BackgroundTrans", "KONIEC")
+
+; --- Pula 10 wierszy na wyprawy ---
+Loop 10 {
+    idx := A_Index
+    ry := tblY + 26 + (idx - 1) * (rowH + 1)
+    bgHex := Mod(idx, 2) = 1 ? "F4F6F9" : "EAEFF5"
+
+    bgCtrl := wypGui.Add("Text", "x" tblX " y" ry " w" wypTableW " h" rowH " Background" bgHex, "")
+
+    wypGui.SetFont("s9 Norm", "Segoe UI")
+    cWid  := wypGui.Add("Text", "x" (tblX + 8)   " y" (ry + 6) " w68  h18 c333333 BackgroundTrans", "—")
+    wypGui.SetFont("s9 Bold", "Segoe UI")
+    cName := wypGui.Add("Text", "x" (tblX + 80)  " y" (ry + 6) " w155 h18 c0078D7 BackgroundTrans +0x4000", "") ; +0x4000 = SS_ENDELLIPSIS (...)
+    wypGui.SetFont("s9 Norm", "Segoe UI")
+    cType := wypGui.Add("Text", "x" (tblX + 240) " y" (ry + 6) " w105 h18 c444444 BackgroundTrans +0x4000", "")
+    cDur  := wypGui.Add("Text", "x" (tblX + 350) " y" (ry + 6) " w75  h18 c444444 BackgroundTrans", "")
+    wypGui.SetFont("s9 Bold", "Segoe UI")
+    cRem  := wypGui.Add("Text", "x" (tblX + 430) " y" (ry + 6) " w75  h18 c1E1E1E BackgroundTrans", "")
+    wypGui.SetFont("s9 Norm", "Segoe UI")
+    cEnd  := wypGui.Add("Text", "x" (tblX + 510) " y" (ry + 6) " w72  h18 c444444 BackgroundTrans", "")
+
+    wypGui.SetFont("s8.5 Norm", "Segoe UI")
+    cCopy := wypGui.Add("Button", "x" (tblX + 585) " y" (ry + 3) " w50 h22 Hidden", "Kopiuj")
+    cCopy.OnEvent("Click", CopySingleExpRowCmd.Bind(idx))
+
+    wypRows.Push({
+        bg: bgCtrl,
+        defaultBg: bgHex,
+        wid: cWid,
+        name: cName,
+        type: cType,
+        dur: cDur,
+        rem: cRem,
+        end: cEnd,
+        copyBtn: cCopy,
+        cmd: ""
+    })
+}
+
+wypGui.SetFont("s10 Norm", "Segoe UI")
+bottomY := tblY + 26 + 10 * (rowH + 1) + 12
+wyp["stopBtn"] := wypGui.Add("Button", "x" tblX " y" bottomY " w160 h30 Disabled", "Zatrzymaj (F9)")
+wyp["backBtn"] := wypGui.Add("Button", "x+10 yp w" (wypTableW - 170) " h30", "← Powrót do menu głównego")
 
 wyp["checkBtn"].OnEvent("Click", CheckExpeditionsAction)
-wyp["saveUrlBtn"].OnEvent("Click", SaveExpeditionsUrlAction)
 wyp["pullBtn"].OnEvent("Click", StartExpeditionsMacro)
 wyp["stopBtn"].OnEvent("Click", StopCurrentMacro)
 wyp["backBtn"].OnEvent("Click", (*) => SwitchWindow("LAUNCHER"))
@@ -1877,12 +1930,9 @@ SwitchWindow(target) {
             figGui.Show("AutoSize " posOpt)
             fig["clearBtn"].Focus()
         case "WYPRAWY":
-            savedUrl := ReadExpProfileUrl()
-            if (Trim(wyp["urlInput"].Value) = "" && savedUrl != "")
-                wyp["urlInput"].Value := savedUrl
-            wyp["bgWatchChk"].Value := bgExpWatchEnabled ? 1 : 0
-            wypGui.Show("AutoSize " posOpt)
-            wyp["checkBtn"].Focus()
+			wyp["bgWatchChk"].Value := bgExpWatchEnabled ? 1 : 0
+			wypGui.Show("AutoSize " posOpt)
+			wyp["checkBtn"].Focus()
     }
 }
 
@@ -1925,6 +1975,7 @@ BackToMenu(*) {
 CreateSharedMenuBar() {
     settingsMenu := Menu()
     settingsMenu.Add("ID przedmiotów", ShowSettings)
+    settingsMenu.Add("Profil", ShowProfileSettings)
 
     topMenuBar := MenuBar()
     topMenuBar.Add("Ustawienia", settingsMenu)
@@ -2007,6 +2058,62 @@ SaveItemSettings(inputs, settingsGui) {
 
     MsgBox("Ustawienia zostały zapisane w pliku config.ini.", "Zapisano", "Iconi Owner" settingsGui.Hwnd)
     settingsGui.Destroy()
+}
+
+ShowProfileSettings(*) {
+    global iconPath
+
+    currentUrl := ReadExpProfileUrl()
+    currentId := ExtractExpeditionUserId(currentUrl)
+
+    profGui := Gui("", "Ustawienia — Profil")
+    profGui.SetFont("s10", "Segoe UI")
+    profGui.MarginX := 16
+    profGui.MarginY := 14
+    ApplyWindowIcon(profGui, iconPath)
+
+    profGui.Add("Text", "xm ym w420", "Link do profilu na alter.sanakan.pl lub samo ID użytkownika:")
+    edtUrl := profGui.Add("Edit", "xm y+8 w420", currentUrl)
+    DllCall("User32\SendMessageW", "Ptr", edtUrl.Hwnd, "UInt", 0x1501, "Ptr", 1, "Str", "np. https://alter.sanakan.pl/user/630219/profile lub 630219")
+
+    idInfo := (currentId != "") ? ("Aktualnie zapisane ID użytkownika: " currentId) : "Nie zapisano jeszcze żadnego profilu."
+    txtIdInfo := profGui.Add("Text", "xm y+8 w420 c555555", idInfo)
+
+    saveBtn := profGui.Add("Button", "xm y+16 w205 h32 Default", "Zapisz")
+    cancelBtn := profGui.Add("Button", "x+10 yp w205 h32", "Anuluj")
+
+    saveBtn.OnEvent("Click", SaveProfileFromSettings)
+    cancelBtn.OnEvent("Click", (*) => profGui.Destroy())
+    profGui.OnEvent("Close", (*) => profGui.Destroy())
+
+    profGui.Show("AutoSize Center")
+    edtUrl.Focus()
+
+    SaveProfileFromSettings(*) {
+        rawVal := Trim(edtUrl.Value)
+        userId := ExtractExpeditionUserId(rawVal)
+
+        if (userId = "") {
+            MsgBox(
+                "Wpisz prawidłowy link do profilu (np. https://alter.sanakan.pl/user/630219/profile) lub samo ID.",
+                "Nieprawidłowy link lub ID",
+                "Icon! Owner" profGui.Hwnd
+            )
+            edtUrl.Focus()
+            return
+        }
+
+        fullExpUrl := BuildExpeditionsUrl(rawVal)
+        SaveExpProfileUrl(fullExpUrl)
+
+        MsgBox("Zapisano profil (ID: " userId ") w pliku config.ini.", "Zapisano", "Iconi Owner" profGui.Hwnd)
+        profGui.Destroy()
+
+        ; Odśwież dane w launcherze, tagach SSS oraz sprawdź wyprawy dla nowego profilu
+        RefreshLauncherProfileAndStats(true)
+        RefreshSSSTagsFromProfile(true)
+        SetTimer(() => BackgroundExpeditionCheck(true), -150)
+    }
 }
 
 ; =====================================
@@ -2285,7 +2392,7 @@ BackgroundExpeditionCheck(ignoreMinState := false) {
     if (!ignoreMinState && !IsAppMinimizedOrHidden())
         return
 
-    rawVal := Trim(wyp["urlInput"].Value)
+    rawVal := ReadExpProfileUrl()
     userId := ExtractExpeditionUserId(rawVal)
     apiUrl := BuildProfileApiUrl(rawVal)
     if (userId = "" || apiUrl = "")
@@ -2293,23 +2400,20 @@ BackgroundExpeditionCheck(ignoreMinState := false) {
 
     bgExpChecking := true
     try {
-        jsonText := FetchProfileApiJson(apiUrl)
-        result := ParseFinishedExpeditionsFromApi(jsonText)
+        jsonText := FetchProfileApiJson(apiUrl, ignoreMinState)
+        result := ParseAllExpeditionsFromApi(jsonText)
 
         expReadyCommands := result.commands
         expReadyCount := result.commands.Length
+        RenderExpeditionsTable(result.allRows)
 
         if (expReadyCount > 0) {
-            listStr := ""
             sigParts := ""
-            for idx, cmd in expReadyCommands {
-                listStr .= idx ". " cmd "`r`n"
+            for _, cmd in expReadyCommands
                 sigParts .= cmd "|"
-            }
 
-            if IsObject(wyp) && wyp.Has("statusText") && wyp.Has("cmdsEdit") && wyp.Has("pullBtn") {
-                wyp["statusText"].Text := "Gotowe do odbioru: " expReadyCount " kart | Kanał: #przygody"
-                wyp["cmdsEdit"].Value := Trim(listStr, "`r`n")
+            if IsObject(wyp) && wyp.Has("statusText") && wyp.Has("pullBtn") {
+                wyp["statusText"].Text := "Aktywnych: " result.allRows.Length "/10 | Gotowe do odbioru: " expReadyCount " | Kanał: #przygody"
                 wyp["pullBtn"].Enabled := true
             }
 
@@ -2330,9 +2434,8 @@ BackgroundExpeditionCheck(ignoreMinState := false) {
         } else {
             lastNotifiedSig := ""
             pendingExpNotify := false
-            if IsObject(wyp) && wyp.Has("statusText") && wyp.Has("cmdsEdit") && wyp.Has("pullBtn") {
-                wyp["statusText"].Text := "nie ma nic do odebrania | Kanał: #przygody"
-                wyp["cmdsEdit"].Value := "nie ma nic do odebrania"
+            if IsObject(wyp) && wyp.Has("statusText") && wyp.Has("pullBtn") {
+                wyp["statusText"].Text := "Aktywnych: " result.allRows.Length "/10 | Nie ma nic do odebrania | Kanał: #przygody"
                 wyp["pullBtn"].Enabled := false
             }
         }
@@ -2342,10 +2445,9 @@ BackgroundExpeditionCheck(ignoreMinState := false) {
         bgExpChecking := false
     }
 }
-
 SaveExpeditionsUrlAction(*) {
     global wyp
-    rawVal := Trim(wyp["urlInput"].Value)
+    rawVal := ReadExpProfileUrl()
     userId := ExtractExpeditionUserId(rawVal)
     if (userId = "") {
         MsgBox("Wpisz poprawny link do profilu lub numer ID użytkownika.", "Błąd", "Icon!")
@@ -2359,21 +2461,122 @@ SaveExpeditionsUrlAction(*) {
     SetTimer(() => RefreshLauncherProfileAndStats(false), -100)
 }
 
+CopySingleExpRowCmd(rowIndex, *) {
+    global wypRows
+    if (rowIndex < 1 || rowIndex > wypRows.Length)
+        return
+    cmd := wypRows[rowIndex].cmd
+    if (cmd = "")
+        return
+    A_Clipboard := cmd
+    ToolTip("Skopiowano: " cmd)
+    SetTimer(() => ToolTip(), -1500)
+}
+
+FormatExpeditionType(rawType) {
+    t := StrLower(Trim(String(rawType)))
+    switch t {
+        case "normal", "zwykla", "zwykła": return "zwykła"
+        case "hard", "trudna": return "trudna"
+        case "impossible", "niemozliwa", "niemożliwa": return "niemożliwa"
+        case "heroic", "heroiczna": return "heroiczna"
+        case "unusual", "niezwykla", "niezwykła": return "niezwykła"
+        case "demonic", "nikczemna": return "nikczemna"
+        case "ultimate", "ostateczna": return "ostateczna"
+        default: return (rawType != "") ? rawType : "wyprawa"
+    }
+}
+
+FormatDurationMinutes(totalMinutes) {
+    mins := Max(0, Round(totalMinutes))
+    d := mins // 1440
+    h := Mod(mins, 1440) // 60
+    m := Mod(mins, 60)
+    if (d > 0)
+        return d "d " h "h " m "m"
+    if (h > 0)
+        return h "h " m "m"
+    return m "m"
+}
+
+FormatEndDateLabel(endLocalTs) {
+    todayStr := SubStr(A_Now, 1, 8)
+    tomorrowStr := SubStr(DateAdd(A_Now, 1, "Days"), 1, 8)
+    endDayStr := SubStr(endLocalTs, 1, 8)
+    timePart := FormatTime(endLocalTs, "HH:mm")
+
+    if (endDayStr = todayStr)
+        return "Dzisiaj, " timePart
+    if (endDayStr = tomorrowStr)
+        return "Jutro, " timePart
+    return FormatTime(endLocalTs, "dd.MM, HH:mm")
+}
+
+RenderExpeditionsTable(allRows) {
+    global wypRows
+    if !IsObject(wypRows) || (wypRows.Length = 0)
+        return
+
+    Loop wypRows.Length {
+        idx := A_Index
+        row := wypRows[idx]
+
+        if (idx <= allRows.Length) {
+            item := allRows[idx]
+            row.cmd := item.cmd
+            row.wid.Text := item.wid
+            row.name.Text := item.name
+            row.type.Text := item.type
+            row.dur.Text := item.durText
+            row.rem.Text := item.remText
+            row.end.Text := item.endText
+            row.copyBtn.Visible := true
+
+            if item.isReady {
+                row.bg.Opt("BackgroundDFF6DD")
+                row.wid.Opt("c107C10")
+                row.name.Opt("c0B5A0B")
+                row.type.Opt("c107C10")
+                row.dur.Opt("c107C10")
+                row.rem.Opt("c107C10")
+                row.end.Opt("c107C10")
+            } else {
+                row.bg.Opt("Background" row.defaultBg)
+                row.wid.Opt("c333333")
+                row.name.Opt("c0078D7")
+                row.type.Opt("c444444")
+                row.dur.Opt("c444444")
+                row.rem.Opt("c1E1E1E")
+                row.end.Opt("c444444")
+            }
+        } else {
+            row.cmd := ""
+            row.wid.Text := "—"
+            row.name.Text := ""
+            row.type.Text := ""
+            row.dur.Text := ""
+            row.rem.Text := ""
+            row.end.Text := ""
+            row.copyBtn.Visible := false
+            row.bg.Opt("Background" row.defaultBg)
+            row.wid.Opt("c999999")
+        }
+    }
+}
+
 CheckExpeditionsAction(*) {
     global wyp, expReadyCommands, expReadyCount, lastNotifiedSig, pendingExpNotify
 
-    rawVal := Trim(wyp["urlInput"].Value)
+    rawVal := ReadExpProfileUrl()
     userId := ExtractExpeditionUserId(rawVal)
-    profileUrl := BuildExpeditionsUrl(rawVal)
     apiUrl := BuildProfileApiUrl(rawVal)
 
-    if (userId = "" || profileUrl = "" || apiUrl = "") {
-        MsgBox("Podaj prawidłowy link do profilu (np. https://alter.sanakan.pl/user/{id}/expeditions) lub samo ID.", "Brak ID", "Icon!")
+    if (userId = "" || apiUrl = "") {
+        ans := MsgBox("Nie skonfigurowano jeszcze linku do profilu.`nCzy chcesz otworzyć Ustawienia → Profil teraz?", "Brak profilu", "YesNo Icon!")
+        if (ans = "Yes")
+            ShowProfileSettings()
         return
     }
-
-    wyp["urlInput"].Value := profileUrl
-    SaveExpProfileUrl(profileUrl)
 
     wyp["checkBtn"].Enabled := false
     wyp["pullBtn"].Enabled := false
@@ -2381,27 +2584,23 @@ CheckExpeditionsAction(*) {
 
     try {
         jsonText := FetchProfileApiJson(apiUrl, true)
-        result := ParseFinishedExpeditionsFromApi(jsonText)
+        result := ParseAllExpeditionsFromApi(jsonText)
 
         expReadyCommands := result.commands
         expReadyCount := result.commands.Length
+        RenderExpeditionsTable(result.allRows)
 
         if (expReadyCount > 0) {
-            wyp["statusText"].Text := "Gotowe do odbioru: " expReadyCount " kart | Kanał: #przygody"
+            wyp["statusText"].Text := "Aktywnych: " result.allRows.Length "/10 | Gotowe do odbioru: " expReadyCount " | Kanał: #przygody"
             wyp["pullBtn"].Enabled := true
-            listStr := ""
             sigParts := ""
-            for idx, cmd in expReadyCommands {
-                listStr .= idx ". " cmd "`r`n"
+            for _, cmd in expReadyCommands
                 sigParts .= cmd "|"
-            }
-            wyp["cmdsEdit"].Value := Trim(listStr, "`r`n")
             lastNotifiedSig := sigParts
             pendingExpNotify := false
         } else {
-            wyp["statusText"].Text := "nie ma nic do odebrania | Kanał: #przygody"
+            wyp["statusText"].Text := "Aktywnych: " result.allRows.Length "/10 | Nie ma nic do odebrania | Kanał: #przygody"
             wyp["pullBtn"].Enabled := false
-            wyp["cmdsEdit"].Value := "nie ma nic do odebrania"
             lastNotifiedSig := ""
             pendingExpNotify := false
         }
@@ -2409,9 +2608,9 @@ CheckExpeditionsAction(*) {
     } catch as err {
         expReadyCount := 0
         expReadyCommands := []
+        RenderExpeditionsTable([])
         wyp["pullBtn"].Enabled := false
         wyp["statusText"].Text := "Status: błąd sprawdzania API — " err.Message
-        wyp["cmdsEdit"].Value := ""
     }
 
     wyp["checkBtn"].Enabled := true
@@ -2465,17 +2664,16 @@ FetchProfileApiJson(apiUrl, forceRefresh := false) {
     return responseText
 }
 
-ParseFinishedExpeditionsFromApi(jsonText) {
+ParseAllExpeditionsFromApi(jsonText) {
     if (Trim(jsonText) = "")
-        return { readyCount: 0, commands: [] }
+        return { readyCount: 0, commands: [], allRows: [] }
 
     expArrayContent := ExtractJsonArrayByKey(jsonText, "expeditions")
     if (expArrayContent = "")
-        return { readyCount: 0, commands: [] }
+        return { readyCount: 0, commands: [], allRows: [] }
 
     items := SplitTopLevelJsonObjects(expArrayContent)
-    cmds := []
-    seen := Map()
+    allRows := []
 
     for itemObj in items {
         if !RegExMatch(itemObj, '"startTime"\s*:\s*"([^"]+)"', &mStart)
@@ -2489,32 +2687,71 @@ ParseFinishedExpeditionsFromApi(jsonText) {
         if !RegExMatch(cardObj, '"id"\s*:\s*(\d+)', &mCardId)
             continue
 
+        charName := ExtractJsonStringValue(cardObj, "name")
+        if (charName = "")
+            charName := "Karta #" mCardId[1]
+
+        rawExpType := ExtractJsonStringValue(itemObj, "type")
+        if (rawExpType = "")
+            rawExpType := ExtractJsonStringValue(itemObj, "expedition")
+
         startTimeStr := mStart[1]
         maxMinutes := Number(mMax[1])
         cardId := mCardId[1]
 
-        if IsExpeditionFinished(startTimeStr, maxMinutes) {
-            cmd := "s.wyprawa koniec " cardId
-            if !seen.Has(cmd) {
-                seen[cmd] := true
-                cmds.Push(cmd)
+        timing := AnalyzeExpeditionTiming(startTimeStr, maxMinutes)
+        if !IsObject(timing)
+            continue
+
+        allRows.Push({
+            wid: cardId,
+            name: charName,
+            type: FormatExpeditionType(rawExpType),
+            durText: FormatDurationMinutes(maxMinutes),
+            remText: timing.isReady ? "GOTOWA" : FormatDurationMinutes(timing.remSec / 60.0),
+            endText: FormatEndDateLabel(timing.endLocalTs),
+            isReady: timing.isReady,
+            remSec: timing.remSec,
+            cmd: "s.wyprawa koniec " cardId
+        })
+    }
+
+    n := allRows.Length
+    loop n {
+        i := A_Index
+        loop (n - i) {
+            j := A_Index
+            if (allRows[j].remSec > allRows[j + 1].remSec) {
+                tmp := allRows[j]
+                allRows[j] := allRows[j + 1]
+                allRows[j + 1] := tmp
             }
+        }
+    }
+
+    cmds := []
+    seen := Map()
+    for _, r in allRows {
+        if (r.isReady && !seen.Has(r.cmd)) {
+            seen[r.cmd] := true
+            cmds.Push(r.cmd)
         }
     }
 
     return {
         readyCount: cmds.Length,
-        commands: cmds
+        commands: cmds,
+        allRows: allRows
     }
 }
 
-IsExpeditionFinished(isoStartTime, maxMinutes) {
+AnalyzeExpeditionTiming(isoStartTime, maxMinutes) {
     if !RegExMatch(
         isoStartTime,
         "^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?$",
         &m
     ) {
-        return false
+        return ""
     }
 
     startTs := m[1] m[2] m[3] m[4] m[5] m[6]
@@ -2524,17 +2761,27 @@ IsExpeditionFinished(isoStartTime, maxMinutes) {
 
     if (tzPart = "Z") {
         nowTs := A_NowUTC
+        diffLocalUtc := DateDiff(A_Now, A_NowUTC, "Seconds")
+        endLocalTs := DateAdd(endTs, diffLocalUtc, "Seconds")
     } else if RegExMatch(tzPart, "^([+-])(\d{2}):?(\d{2})$", &tz) {
         sign := (tz[1] = "+") ? -1 : 1
         offsetSec := sign * (Integer(tz[2]) * 3600 + Integer(tz[3]) * 60)
         endUtcTs := DateAdd(endTs, offsetSec, "Seconds")
         nowTs := A_NowUTC
         endTs := endUtcTs
+        diffLocalUtc := DateDiff(A_Now, A_NowUTC, "Seconds")
+        endLocalTs := DateAdd(endUtcTs, diffLocalUtc, "Seconds")
     } else {
         nowTs := A_Now
+        endLocalTs := endTs
     }
 
-    return DateDiff(nowTs, endTs, "Seconds") >= 0
+    remSec := DateDiff(endTs, nowTs, "Seconds")
+    return {
+        isReady: (remSec <= 0),
+        remSec: remSec,
+        endLocalTs: endLocalTs
+    }
 }
 
 ExtractJsonArrayByKey(jsonText, keyName) {
@@ -2644,8 +2891,6 @@ SplitTopLevelJsonObjects(arrayInnerText) {
 SetWypControlsState(enabled) {
     global wyp, expReadyCommands
     wyp["checkBtn"].Enabled := enabled
-    wyp["saveUrlBtn"].Enabled := enabled
-    wyp["urlInput"].Enabled := enabled
     wyp["bgWatchChk"].Enabled := enabled
     wyp["backBtn"].Enabled := enabled
     wyp["stopBtn"].Enabled := !enabled
