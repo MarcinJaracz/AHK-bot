@@ -1,0 +1,13 @@
+﻿# Pliki wykonywalne i archiwa (trzymaj je w Releases, nie w kodzie)
+*.exe
+*.zip
+*.rar
+
+# Prywatne pliki konfiguracyjne i logi
+config.ini
+*.log
+
+# Pliki tymczasowe Windowsa
+Thumbs.db
+desktop.ini
+*.bak

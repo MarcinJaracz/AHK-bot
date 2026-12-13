@@ -1,6 +1,67 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
+
+WERSJA := "1.0.0"
+URL_SKRYPTU := "https://raw.githubusercontent.com/TwojNick/TwojeRepo/main/MojProgram.ahk"
+
+; Wywołaj przy starcie (w tle lub przed pokazaniem GUI)
+SprawdzAktualizacje()
+
+SprawdzAktualizacje() {
+    global WERSJA, URL_SKRYPTU
+    
+    try {
+        ; Używamy WinHttpRequest, aby ominąć buforowanie (cache) plików przez Windowsa
+        whr := ComObject("WinHttp.WinHttpRequest.5.1")
+        ; Dodajemy losowy parametr ?t=..., żeby GitHub nie zwracał starej wersji z pamięci podręcznej
+        whr.Open("GET", URL_SKRYPTU "?t=" A_TickCount, true)
+        whr.Send()
+        whr.WaitForResponse(3) ; Maksymalnie 3 sekundy czekania (żeby nie zawiesić startu bez internetu)
+        
+        if (whr.Status != 200)
+            return ; Brak połączenia lub błąd serwera – ignorujemy po cichu
+            
+        nowyKod := whr.ResponseText
+        
+        ; Wyciągamy numer wersji z pobranego pliku za pomocą wyrażenia regularnego (RegEx)
+        if RegExMatch(nowyKod, 'WERSJA\s*:=\s*"([^"]+)"', &dopasowanie) {
+            zdalnaWersja := dopasowanie[1]
+            
+            ; Porównujemy wersje za pomocą wbudowanej funkcji VerCompare
+            if (VerCompare(zdalnaWersja, WERSJA) > 0) {
+                odpowiedz := MsgBox(
+                    "Dostępna jest nowa wersja programu (" zdalnaWersja ").`n"
+                    "Twoja obecna wersja to: " WERSJA ".`n`n"
+                    "Czy chcesz zaktualizować i zrestartować program teraz?",
+                    "Aktualizacja",
+                    "YesNo Iconi"
+                )
+                
+                if (odpowiedz = "Yes") {
+                    ZaktualizujSkrypt(nowyKod)
+                }
+            }
+        }
+    } catch {
+        ; W razie braku internetu program po prostu uruchamia się dalej bez błędu
+        return
+    }
+}
+
+ZaktualizujSkrypt(nowyKod) {
+    try {
+        ; Zapisujemy pobrany kod bezpośrednio w miejsce obecnego pliku .ahk (z kodowaniem UTF-8)
+        FileOpen(A_ScriptFullPath, "w", "UTF-8").Write(nowyKod)
+        
+        MsgBox("Aktualizacja zakończona sukcesem! Program zostanie uruchomiony ponownie.", "Gotowe", "Iconi")
+        Reload() ; Restartuje skrypt, wczytując już nowy kod
+    } catch as err {
+        MsgBox("Nie udało się zapisać aktualizacji:`n" err.Message, "Błąd", "Iconx")
+    }
+}
+
+
 if !DllCall("LoadLibrary", "Str", "Msftedit.dll", "Ptr") {
     MsgBox("Nie udało się załadować biblioteki Msftedit.dll.", "Błąd", "Icon!")
     ExitApp()
