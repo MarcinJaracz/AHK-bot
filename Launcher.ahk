@@ -10,21 +10,20 @@ SprawdzAktualizacje()
 
 SprawdzAktualizacje() {
     global WERSJA, URL_SKRYPTU
-    
+
     try {
         whr := ComObject("WinHttp.WinHttpRequest.5.1")
         whr.SetTimeouts(5000, 5000, 8000, 8000)
         whr.Open("GET", URL_SKRYPTU "?t=" A_TickCount, true)
         whr.SetRequestHeader("Cache-Control", "no-cache")
         whr.Send()
-        
+
         if !whr.WaitForResponse(8)
             return
-            
+
         if (whr.Status != 200)
             return
-            
-        ; Odczyt w czystym UTF-8 (chroni polskie znaki w GUI przed krzakami po aktualizacji)
+
         stream := ComObject("ADODB.Stream")
         stream.Type := 1
         stream.Open()
@@ -34,29 +33,281 @@ SprawdzAktualizacje() {
         stream.Charset := "utf-8"
         nowyKod := stream.ReadText()
         stream.Close()
-        
-        ; Skanujemy TYLKO pierwsze 500 znaków pliku — eliminuje błąd PCRE execution error
+
         naglowek := SubStr(nowyKod, 1, 500)
-        
+
         if RegExMatch(naglowek, 'WERSJA\s*:=\s*"([^"]+)"', &dopasowanie) {
             zdalnaWersja := dopasowanie[1]
-            
+
             if (VerCompare(zdalnaWersja, WERSJA) > 0) {
-                odpowiedz := MsgBox(
-                    "Dostępna jest nowa wersja programu (" zdalnaWersja ").`n"
-                    "Twoja obecna wersja to: " WERSJA ".`n`n"
-                    "Czy chcesz zaktualizować i zrestartować program teraz?",
-                    "Aktualizacja",
-                    "YesNo Iconi"
-                )
-                
-                if (odpowiedz = "Yes")
+                opisZmian := PobierzOpisOstatniegoPusha()
+                if ShowUpdateAvailableDialog(zdalnaWersja, WERSJA, opisZmian)
                     ZaktualizujSkrypt(nowyKod)
             }
         }
     } catch {
         return
     }
+}
+
+DecodeJsonEscapes(str) {
+    s := str
+    s := StrReplace(s, "\r\n", "`n")
+    s := StrReplace(s, "\n", "`n")
+    s := StrReplace(s, "\r", "`n")
+    s := StrReplace(s, "\t", "    ")
+    s := StrReplace(s, '\"', '"')
+    s := StrReplace(s, "\/", "/")
+    s := StrReplace(s, "\\", "\")
+
+    ; Dekodowanie znaków \uXXXX (np. polskie znaki z API GitHuba)
+    while RegExMatch(s, "\\u([0-9A-Fa-f]{4})", &m) {
+        ch := Chr(Integer("0x" m[1]))
+        s := SubStr(s, 1, m.Pos - 1) . ch . SubStr(s, m.Pos + m.Len)
+    }
+    return s
+}
+
+FetchGithubCommits(limit := 15) {
+    apiUrl := "https://api.github.com/repos/MarcinJaracz/AHK-bot/commits?per_page=" limit "&t=" A_TickCount
+    wh := ComObject("WinHttp.WinHttpRequest.5.1")
+    wh.SetTimeouts(4000, 4000, 7000, 7000)
+    wh.Open("GET", apiUrl, false)
+    wh.SetRequestHeader("Accept", "application/vnd.github+json")
+    wh.SetRequestHeader("User-Agent", "SanakanBot-AHK-Updater")
+    wh.Send()
+
+    if (wh.Status != 200)
+        return []
+
+    stream := ComObject("ADODB.Stream")
+    stream.Type := 1
+    stream.Open()
+    stream.Write(wh.ResponseBody)
+    stream.Position := 0
+    stream.Type := 2
+    stream.Charset := "utf-8"
+    jsonText := stream.ReadText()
+    stream.Close()
+
+    commits := []
+    for itemObj in SplitTopLevelJsonObjects(jsonText) {
+        sha := ExtractJsonStringValue(itemObj, "sha")
+
+        commitObj := ExtractJsonObjectByKey(itemObj, "commit")
+        if (commitObj = "")
+            continue
+
+        rawMsg := ExtractJsonStringValue(commitObj, "message")
+        msg := Trim(DecodeJsonEscapes(rawMsg))
+        if (msg = "")
+            continue
+
+        authorObj := ExtractJsonObjectByKey(commitObj, "author")
+        dateStr := (authorObj != "") ? ExtractJsonStringValue(authorObj, "date") : ""
+        formattedDate := ""
+        if RegExMatch(dateStr, "^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})", &d) {
+            formattedDate := d[3] "." d[2] "." d[1] " " d[4] ":" d[5]
+        }
+
+        ver := FetchScriptVersionAtCommit(sha)
+
+        commits.Push({
+            sha: sha,
+            version: ver,
+            date: formattedDate,
+            message: msg
+        })
+    }
+    return commits
+}
+
+FetchScriptVersionAtCommit(sha) {
+    static versionCache := Map()
+    cleanSha := Trim(String(sha))
+    if (cleanSha = "")
+        return ""
+
+    if versionCache.Has(cleanSha)
+        return versionCache[cleanSha]
+
+    rawUrl := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/" cleanSha "/Launcher.ahk"
+    try {
+        wh := ComObject("WinHttp.WinHttpRequest.5.1")
+        wh.SetTimeouts(3000, 3000, 5000, 5000)
+        wh.Open("GET", rawUrl, false)
+        wh.SetRequestHeader("User-Agent", "SanakanBot-AHK-Updater")
+        wh.Send()
+
+        if (wh.Status = 200) {
+            stream := ComObject("ADODB.Stream")
+            stream.Type := 1
+            stream.Open()
+            stream.Write(wh.ResponseBody)
+            stream.Position := 0
+            stream.Type := 2
+            stream.Charset := "utf-8"
+            txt := SubStr(stream.ReadText(), 1, 600)
+            stream.Close()
+
+            if RegExMatch(txt, 'WERSJA\s*:=\s*"([^"]+)"', &m) {
+                versionCache[cleanSha] := m[1]
+                return m[1]
+            }
+        }
+    } catch {
+        ; Ignorujemy błąd dla starszych commitów, w których nie było jeszcze zmiennej WERSJA
+    }
+
+    versionCache[cleanSha] := ""
+    return ""
+}
+
+PobierzOpisOstatniegoPusha() {
+    try {
+        commits := FetchGithubCommits(1)
+        if (commits.Length > 0) {
+            c := commits[1]
+            naglowek := (c.date != "") ? ("Ostatnia zmiana (" c.date "):`r`n") : "Co nowego:`r`n"
+            return naglowek . RegExReplace(c.message, "\r?\n", "`r`n")
+        }
+    }
+    return "Brak szczegółowego opisu zmian (nie udało się połączyć z GitHub API)."
+}
+
+ShowUpdateAvailableDialog(newVer, curVer, changelogText) {
+    global iconPath
+
+    userAccepted := false
+    updGui := Gui("+AlwaysOnTop", "Dostępna aktualizacja — v" newVer)
+    updGui.SetFont("s10", "Segoe UI")
+    updGui.MarginX := 16
+    updGui.MarginY := 14
+    ApplyWindowIcon(updGui, iconPath)
+
+    updGui.SetFont("s11 Bold", "Segoe UI")
+    updGui.Add("Text", "xm ym w440", "Dostępna jest nowa wersja programu (" newVer ")")
+    updGui.SetFont("s9.5 Norm", "Segoe UI")
+    updGui.Add("Text", "xm y+4 w440 c555555", "Twoja obecna wersja to: " curVer)
+
+    updGui.SetFont("s10 Bold", "Segoe UI")
+    updGui.Add("Text", "xm y+12 w440", "Opis zmian z ostatniego pusha:")
+    updGui.SetFont("s9.5 Norm", "Segoe UI")
+
+    reNotes := updGui.Add("Custom", "ClassRichEdit50W xm y+6 w440 h140 +ReadOnly +VScroll -Tabstop +0x4 +0x1000 +0x0040")
+    SendMessage(0x0443, 0, 0x00FBF9F7, reNotes.Hwnd)
+    DllCall("SetWindowTextW", "Ptr", reNotes.Hwnd, "Str", changelogText)
+
+    updGui.Add("Text", "xm y+12 w440", "Czy chcesz zaktualizować i zrestartować program teraz?")
+
+    btnYes := updGui.Add("Button", "xm y+12 w215 h34 +Default", "Tak, aktualizuj")
+    btnNo  := updGui.Add("Button", "x+10 yp w215 h34", "Później")
+
+    reNotes.OnEvent("Focus", (*) => LockStaticTextBox(reNotes.Hwnd, btnYes.Hwnd))
+    btnYes.OnEvent("Click", (*) => (userAccepted := true, updGui.Destroy()))
+    btnNo.OnEvent("Click", (*) => updGui.Destroy())
+    updGui.OnEvent("Close", (*) => updGui.Destroy())
+
+    updGui.Show("AutoSize Center")
+    FinalizeRichEditTop(reNotes.Hwnd)
+    LockStaticTextBox(reNotes.Hwnd, btnYes.Hwnd)
+    btnYes.Focus()
+    WinWaitClose("ahk_id " updGui.Hwnd)
+
+    return userAccepted
+}
+
+LockStaticTextBox(hwnd, fallbackFocusHwnd) {
+    if !DllCall("IsWindow", "Ptr", hwnd)
+        return
+    DllCall("HideCaret", "Ptr", hwnd)
+    SendMessage(0x00B1, -1, 0, hwnd) ; EM_SETSEL (-1, 0) - brak zaznaczenia
+    if DllCall("IsWindow", "Ptr", fallbackFocusHwnd)
+        DllCall("SetFocus", "Ptr", fallbackFocusHwnd)
+}
+
+ShowChangelogWindow(*) {
+    global WERSJA, iconPath
+
+    clGui := Gui("", "Changelog — Historia zmian (v" WERSJA ")")
+    clGui.SetFont("s10", "Segoe UI")
+    clGui.MarginX := 16
+    clGui.MarginY := 14
+    ApplyWindowIcon(clGui, iconPath)
+
+    clGui.SetFont("s11 Bold", "Segoe UI")
+    clGui.Add("Text", "xm ym w520", "Historia zmian w repozytorium (ostatnie aktualizacje)")
+    clGui.SetFont("s9 Norm", "Segoe UI")
+    txtSub := clGui.Add("Text", "xm y+4 w520 c555555", "Pobieranie listy zmian z GitHub...")
+
+    ; Kontrolka RichEdit bez migającego kursora i bez zaznaczania tekstu
+    reLog := clGui.Add("Custom", "ClassRichEdit50W xm y+10 w520 h320 +ReadOnly +VScroll -Tabstop +0x4 +0x1000 +0x0040")
+    SendMessage(0x0443, 0, 0x00FBF9F7, reLog.Hwnd) ; EM_SETBKGNDCOLOR (#F7F9FB w formacie BGR)
+
+    btnRefresh := clGui.Add("Button", "xm y+12 w160 h32", "Odśwież")
+    btnClose   := clGui.Add("Button", "x+10 yp w350 h32 +Default", "Zamknij")
+
+    ; EN_SETFOCUS (0x0100) przez OnCommand zamiast OnEvent("Focus") dla kontrolki Custom
+    reLog.OnCommand(0x0100, (*) => LockStaticTextBox(reLog.Hwnd, btnClose.Hwnd))
+
+    SetLogText(textVal) {
+        DllCall("SetWindowTextW", "Ptr", reLog.Hwnd, "Str", textVal)
+        FinalizeRichEditTop(reLog.Hwnd)
+        LockStaticTextBox(reLog.Hwnd, btnClose.Hwnd)
+    }
+
+    RenderFormattedChangelog(commits) {
+        DllCall("SetWindowTextW", "Ptr", reLog.Hwnd, "Str", "")
+        cDark := 0x1E1E1E
+        cBlue := 0xC06515
+        cGray := 0x666666
+
+        for idx, c in commits {
+            if (idx > 1)
+                AppendStyledRun(reLog.Hwnd, "`r`n`r`n", cDark)
+
+            verLabel := (c.version != "") ? ("v" c.version) : "Aktualizacja"
+            AppendStyledRun(reLog.Hwnd, verLabel, cBlue, true, false, false, false)
+
+            if (c.date != "")
+                AppendStyledRun(reLog.Hwnd, "  •  " c.date, cGray, false, false, false, false)
+
+            msgFormatted := RegExReplace(c.message, "\r?\n", "`r`n    ")
+            AppendStyledRun(reLog.Hwnd, "`r`n    " msgFormatted, cDark, false, false, false, false)
+        }
+
+        FinalizeRichEditTop(reLog.Hwnd)
+        LockStaticTextBox(reLog.Hwnd, btnClose.Hwnd)
+    }
+
+    LoadLog(*) {
+        btnRefresh.Enabled := false
+        txtSub.Text := "Pobieranie listy zmian z GitHub..."
+        SetLogText("Ładowanie historii zmian...")
+        try {
+            commits := FetchGithubCommits(15)
+            if (commits.Length = 0) {
+                SetLogText("Nie udało się pobrać listy zmian z GitHub API (brak połączenia lub limit zapytań).")
+                txtSub.Text := "Błąd pobierania danych."
+            } else {
+                RenderFormattedChangelog(commits)
+                txtSub.Text := "Aktualna zainstalowana wersja: v" WERSJA "  |  Wyświetlono ostatnich zmian: " commits.Length
+            }
+        } catch as err {
+            SetLogText("Błąd: " err.Message)
+            txtSub.Text := "Nie udało się pobrać changeloga."
+        }
+        btnRefresh.Enabled := true
+        btnClose.Focus()
+    }
+
+    btnRefresh.OnEvent("Click", LoadLog)
+    btnClose.OnEvent("Click", (*) => clGui.Destroy())
+    clGui.OnEvent("Close", (*) => clGui.Destroy())
+
+    clGui.Show("AutoSize Center")
+    btnClose.Focus()
+    SetTimer(LoadLog, -50)
 }
 
 global iconPath := EnsureAppIcon()
@@ -1950,22 +2201,27 @@ SwitchWindow(target) {
 
     switch target {
         case "LAUNCHER":
+            launcherGui.MenuBar := CreateSharedMenuBar()
             ShowLauncherWindow(posOpt)
         case "SSS":
+            sssGui.MenuBar := CreateSharedMenuBar()
             RefreshSSSTagsFromProfile(false)
             sssGui.Show("AutoSize " posOpt)
             sss["startBtn"].Focus()
         case "RESTARTER":
+            resGui.MenuBar := CreateSharedMenuBar()
             resGui.Show("AutoSize " posOpt)
             res["startBtn"].Focus()
         case "FIGURKA":
+            figGui.MenuBar := CreateSharedMenuBar()
             SyncFigInventoryEditor(RawInventoryText)
             figGui.Show("AutoSize " posOpt)
             fig["clearBtn"].Focus()
         case "WYPRAWY":
-			wyp["bgWatchChk"].Value := bgExpWatchEnabled ? 1 : 0
-			wypGui.Show("AutoSize " posOpt)
-			wyp["checkBtn"].Focus()
+            wypGui.MenuBar := CreateSharedMenuBar()
+            wyp["bgWatchChk"].Value := bgExpWatchEnabled ? 1 : 0
+            wypGui.Show("AutoSize " posOpt)
+            wyp["checkBtn"].Focus()
     }
 }
 
@@ -2010,8 +2266,12 @@ CreateSharedMenuBar() {
     settingsMenu.Add("ID przedmiotów", ShowSettings)
     settingsMenu.Add("Profil", ShowProfileSettings)
 
+    helpMenu := Menu()
+    helpMenu.Add("Changelog (historia zmian)", ShowChangelogWindow)
+
     topMenuBar := MenuBar()
     topMenuBar.Add("Ustawienia", settingsMenu)
+    topMenuBar.Add("Pomoc", helpMenu)
     return topMenuBar
 }
 
@@ -3581,7 +3841,7 @@ OnFigStep1Next(*) {
 
 ShowFigStep2(*) {
     global Qualities, QualityNames, PartReqPK, ParsedItems, SelectedTargetQual, FigureParts
-    global SkippedFigureParts, FigStep2SkipChecks, launcherGui, sssGui, resGui, figGui, wypGui
+    global SkippedFigureParts, FigStep2SkipChecks, launcherGui, sssGui, resGui, figGui, wypGui, iconPath
 
     launcherGui.Hide()
     sssGui.Hide()
@@ -3591,6 +3851,8 @@ ShowFigStep2(*) {
 
     step2Gui := Gui(, "Kalkulator figurki — Krok 2/3: Wybór figurki")
     step2Gui.SetFont("s10", "Segoe UI")
+    step2Gui.MenuBar := CreateSharedMenuBar()
+    ApplyWindowIcon(step2Gui, iconPath)
 
     partCount := 0
     univCount := 0
@@ -3663,11 +3925,13 @@ ShowFigStep2(*) {
 }
 
 ShowFigStep3(reportText, targetQual, genCmds, canBuildAll) {
-    global QualityNames, activeMode
+    global QualityNames, activeMode, iconPath
 
     activeMode := "FIGURKA"
     step3Gui := Gui("+Resize", "Kalkulator figurki — Krok 3/3: Wynik (" QualityNames[targetQual] " " targetQual ")")
     step3Gui.SetFont("s10", "Segoe UI")
+    step3Gui.MenuBar := CreateSharedMenuBar()
+    ApplyWindowIcon(step3Gui, iconPath)
 
     step3Gui.Add("Text", "xm ym w660", "Raport budowy oraz lista komend dla bota (z uwzględnieniem zmian ID po wyzerowaniu sztuk):")
     reOut := step3Gui.Add("Custom", "ClassRichEdit50W xm y+8 w660 h380 +ReadOnly +HScroll +VScroll +0x4 +0x1000 +0x0040")
