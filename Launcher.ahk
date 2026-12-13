@@ -2,7 +2,7 @@
 #SingleInstance Force
 
 
-WERSJA := "1.1.2"
+WERSJA := "1.1.4"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; Wywołaj przy starcie (w tle lub przed pokazaniem GUI)
@@ -1588,261 +1588,284 @@ ToggleFavEditMode(*) {
 ; =====================================================================
 
 ; --- 1. OKNO GŁÓWNE (LAUNCHER) ---
-global launcherGui := Gui(, "Sanakan Bot - Wybór trybu")
-launcherGui.SetFont("s10", "Segoe UI")
-launcherGui.MarginX := 18
-launcherGui.MarginY := 16
+global launcherGui := ""
+global drawerGap := 16
+global drawerW := 280
+global drawerX := 18 + 376 + drawerGap
+global drawerY := 16
+global drawerH := 360
+global favInnerX := drawerX + 12
+global favInnerW := drawerW - 24
 
-panelW := 376
-avatarSize := 56
-headerTextW := panelW - avatarSize - 10
+InitLauncherGui()
 
-initialAvatarPath := EnsureCircularAvatarCache(profileAvatarUrl, profileColorHex, avatarSize, 3)
-profileAvatarCachedPath := initialAvatarPath
+InitLauncherGui() {
+    global launcherGui, launcher, profileAvatarUrl, profileColorHex, profileAvatarCachedPath
+    global profileUsername, profileStats, WERSJA, launcherExpanded, favDrawerPinned, iconPath
+    global drawerGap, drawerW, drawerX, drawerY, drawerH, favInnerX, favInnerW
 
-launcher["avatarPic"] := launcherGui.Add(
-    "Picture",
-    "xm ym w" avatarSize " h" avatarSize,
-    initialAvatarPath
-)
-launcher["avatarPic"].GetPos(&avX, &avY)
-launcher["avatarPic"].OnEvent("Click", (*) => OpenProfileUrl(profileUrl))
+    launcherGui := Gui(, "Sanakan Bot - Wybór trybu")
+    launcherGui.SetFont("s10", "Segoe UI")
+    launcherGui.MarginX := 18
+    launcherGui.MarginY := 16
 
-RegisterControlTooltip(launcher["avatarPic"], "Przejdź na altera")
-initialNickDisplay := (Trim(profileUsername) != "") ? Trim(profileUsername) : "—"
+    panelW := 376
+    avatarSize := 56
+    headerTextW := panelW - avatarSize - 10
 
-launcherGui.SetFont("s14 Bold", "Segoe UI")
-launcher["greetText"] := launcherGui.Add(
-    "Text",
-    "x" (avX + avatarSize + 10) " y" (avY + 2) " w" headerTextW " h26",
-    "Witaj"
-)
+    borderPx := 5
+    btnW := 260
+    btnH := 42
+    btnCenterX := 18 + (panelW - btnW) // 2
 
-launcher["nickText"] := launcherGui.Add(
-    "Text",
-    "x" (avX + avatarSize + 10) " y" (avY + 28) " w" headerTextW " h28",
-    initialNickDisplay
-)
+    initialAvatarPath := EnsureCircularAvatarCache(profileAvatarUrl, profileColorHex, avatarSize, 3)
+    profileAvatarCachedPath := initialAvatarPath
 
-; --- 6 kompaktowych prostokątów: KARMA, AC, TC, CT, PC, SC ---
-statGap := 4
-statKeys := ["KARMA", "AC", "TC", "CT", "PC", "SC"]
-statTooltips := Map(
-    "KARMA", "Karma z profilu",
-    "AC", "Portfel: AC",
-    "TC", "Portfel: TC",
-    "CT", "Portfel: CT",
-    "PC", "Portfel: PC",
-    "SC", "Portfel: SC"
-)
-statW := (panelW - statGap * (statKeys.Length - 1)) // statKeys.Length
-statH := 42
-statStartY := avY + avatarSize + 12
-launcher["statValueControls"] := Map()
-
-statColors := Map(
-	"KARMA", ["444444", "444444"],
-    "SC", ["D6A900", "B8860B"],
-    "TC", ["9B59B6", "8E44AD"],
-    "AC", ["2EAD58", "218838"],
-    "CT", ["E74C3C", "C0392B"],
-    "PC", ["29A9D6", "168AAD"]
-)
-
-for idx, key in statKeys {
-    boxX := 18 + (idx - 1) * (statW + statGap)
-
-    colors := statColors.Has(key) ? statColors[key] : ["CCCCCC", "555555"]
-    borderColor := colors[1]
-    headerColor := colors[2]
-
-	launcherGui.Add(
-		"Text",
-		"x" boxX " y" statStartY
-		" w" statW " h" statH
-		" Background" borderColor,
-		""
-	)
-
-	launcherGui.Add(
-		"Text",
-		"x" (boxX + 2) " y" (statStartY + 2)
-		" w" (statW - 4) " h" (statH - 4)
-		" BackgroundF7F9FB",
-		""
-	)
-
-    launcherGui.SetFont("s7.5 Bold", "Segoe UI")
-    lblCtrl := launcherGui.Add(
-        "Text",
-        "x" (boxX + 2) " y" (statStartY + 4)
-        " w" (statW - 4) " h13 Center BackgroundTrans c" headerColor,
-        key
+    launcher["avatarPic"] := launcherGui.Add(
+        "Picture",
+        "xm ym w" avatarSize " h" avatarSize,
+        initialAvatarPath
     )
-    RegisterControlTooltip(lblCtrl, statTooltips[key])
+    launcher["avatarPic"].GetPos(&avX, &avY)
+    launcher["avatarPic"].OnEvent("Click", (*) => OpenProfileUrl(profileUrl))
 
-    launcherGui.SetFont("s8.5 Bold", "Segoe UI")
-    valStr := profileStats.Has(key) ? profileStats[key] : "—"
-    valCtrl := launcherGui.Add(
+    RegisterControlTooltip(launcher["avatarPic"], "Przejdź na altera")
+    initialNickDisplay := (Trim(profileUsername) != "") ? Trim(profileUsername) : "—"
+
+    launcherGui.SetFont("s14 Bold", "Segoe UI")
+    launcher["greetText"] := launcherGui.Add(
         "Text",
-        "x" (boxX + 2) " y" (statStartY + 18)
-        " w" (statW - 4) " h18 Center BackgroundTrans c1E1E1E",
-        valStr
+        "x" (avX + avatarSize + 10) " y" (avY + 2) " w" headerTextW " h26",
+        "Witaj"
     )
 
-    RegisterControlTooltip(valCtrl, statTooltips[key])
-    launcher["statValueControls"][key] := valCtrl
+    launcher["nickText"] := launcherGui.Add(
+        "Text",
+        "x" (avX + avatarSize + 10) " y" (avY + 28) " w" headerTextW " h28",
+        initialNickDisplay
+    )
+
+    ; --- 6 prostokątów w 2 rzędach (2 x 3) wyrównanych do szerokości przycisków (260 px) ---
+    statCols := 3
+    statRows := 2
+    statGapX := 5
+    statGapY := 5
+    statW := (btnW - statGapX * (statCols - 1)) // statCols ; (260 - 10) // 3 = 83 px
+    actualStatsW := statCols * statW + (statCols - 1) * statGapX ; 259 px
+    statsBlockX := btnCenterX + (btnW - actualStatsW) // 2
+    statH := 38
+    statStartY := avY + avatarSize + 12
+
+    statKeys := ["KARMA", "AC", "TC", "CT", "PC", "SC"]
+    statTooltips := Map(
+        "KARMA", "Karma z profilu",
+        "AC", "Portfel: AC",
+        "TC", "Portfel: TC",
+        "CT", "Portfel: CT",
+        "PC", "Portfel: PC",
+        "SC", "Portfel: SC"
+    )
+    launcher["statValueControls"] := Map()
+
+    statColors := Map(
+        "KARMA", ["444444", "444444"],
+        "SC", ["D6A900", "B8860B"],
+        "TC", ["9B59B6", "8E44AD"],
+        "AC", ["2EAD58", "218838"],
+        "CT", ["E74C3C", "C0392B"],
+        "PC", ["29A9D6", "168AAD"]
+    )
+
+    for idx, key in statKeys {
+        colIdx := Mod(idx - 1, statCols)
+        rowIdx := (idx - 1) // statCols
+        boxX := statsBlockX + colIdx * (statW + statGapX)
+        boxY := statStartY + rowIdx * (statH + statGapY)
+
+        colors := statColors.Has(key) ? statColors[key] : ["CCCCCC", "555555"]
+        borderColor := colors[1]
+        headerColor := colors[2]
+
+        launcherGui.Add(
+            "Text",
+            "x" boxX " y" boxY
+            " w" statW " h" statH
+            " Background" borderColor,
+            ""
+        )
+
+        launcherGui.Add(
+            "Text",
+            "x" (boxX + 2) " y" (boxY + 2)
+            " w" (statW - 4) " h" (statH - 4)
+            " BackgroundF7F9FB",
+            ""
+        )
+
+        launcherGui.SetFont("s7.5 Bold", "Segoe UI")
+        lblCtrl := launcherGui.Add(
+            "Text",
+            "x" (boxX + 2) " y" (boxY + 3)
+            " w" (statW - 4) " h13 Center BackgroundTrans c" headerColor,
+            key
+        )
+        RegisterControlTooltip(lblCtrl, statTooltips[key])
+
+        launcherGui.SetFont("s8.5 Bold", "Segoe UI")
+        valStr := profileStats.Has(key) ? profileStats[key] : "—"
+        valCtrl := launcherGui.Add(
+            "Text",
+            "x" (boxX + 2) " y" (boxY + 16)
+            " w" (statW - 4) " h18 Center BackgroundTrans c1E1E1E",
+            valStr
+        )
+
+        RegisterControlTooltip(valCtrl, statTooltips[key])
+        launcher["statValueControls"][key] := valCtrl
+    }
+
+    totalStatsH := statRows * statH + (statRows - 1) * statGapY
+
+    launcherGui.SetFont("s10 Norm", "Segoe UI")
+    launcherGui.SetFont("Bold")
+    launcherGui.Add("Text", "xm y" (statStartY + totalStatsH + 14) " w" panelW " Center", "Wybierz program do uruchomienia:")
+    launcherGui.SetFont("Norm")
+
+    resBorderImg := CreateGradientBorderImage(btnW, btnH, borderPx, "res_border")
+    resFramePic := launcherGui.Add("Picture", "x" btnCenterX " y+12 w" btnW " h" btnH, resBorderImg)
+    resFramePic.GetPos(&resX, &resY)
+    btnOpenRestarter := launcherGui.Add(
+        "Button",
+        "x" (resX + borderPx) " y" (resY + borderPx) " w" (btnW - borderPx * 2) " h" (btnH - borderPx * 2),
+        "Restarter"
+    )
+    btnOpenRestarter.OnEvent("Click", (*) => SwitchWindow("RESTARTER"))
+
+    sssBorderImg := CreateGradientBorderImage(btnW, btnH, borderPx, "sss_border")
+    sssFramePic := launcherGui.Add("Picture", "x" btnCenterX " y+10 w" btnW " h" btnH, sssBorderImg)
+    sssFramePic.GetPos(&sssX, &sssY)
+    btnOpenSSS := launcherGui.Add(
+        "Button",
+        "x" (sssX + borderPx) " y" (sssY + borderPx) " w" (btnW - borderPx * 2) " h" (btnH - borderPx * 2),
+        "Ulepszenie do SSS"
+    )
+    btnOpenSSS.OnEvent("Click", (*) => SwitchWindow("SSS"))
+
+    figBorderImg := CreateGradientBorderImage(btnW, btnH, borderPx, "fig_border")
+    figFramePic := launcherGui.Add("Picture", "x" btnCenterX " y+10 w" btnW " h" btnH, figBorderImg)
+    figFramePic.GetPos(&figX, &figY)
+    btnOpenFigurka := launcherGui.Add(
+        "Button",
+        "x" (figX + borderPx) " y" (figY + borderPx) " w" (btnW - borderPx * 2) " h" (btnH - borderPx * 2),
+        "Kalkulator figurki"
+    )
+    btnOpenFigurka.OnEvent("Click", (*) => SwitchWindow("FIGURKA"))
+
+    wypBorderImg := CreateGradientBorderImage(btnW, btnH, borderPx, "wyp_border")
+    wypFramePic := launcherGui.Add("Picture", "x" btnCenterX " y+10 w" btnW " h" btnH, wypBorderImg)
+    wypFramePic.GetPos(&wypX, &wypY, , &wypH)
+    btnOpenWyprawy := launcherGui.Add(
+        "Button",
+        "x" (wypX + borderPx) " y" (wypY + borderPx) " w" (btnW - borderPx * 2) " h" (btnH - borderPx * 2),
+        "Wyprawy"
+    )
+    btnOpenWyprawy.OnEvent("Click", (*) => SwitchWindow("WYPRAWY"))
+
+    ; --- Znak wodny z numerem wersji w lewym dolnym rogu ---
+    expandBtnW := 34
+    expandBtnH := 24
+    expandBtnX := 18 + panelW - expandBtnW
+    expandBtnY := wypY + wypH + 10
+
+    launcherGui.SetFont("s8 Norm", "Segoe UI")
+    launcher["versionWatermark"] := launcherGui.Add(
+        "Text",
+        "xm y" (expandBtnY + 5) " w120 h18 cB0B5BC BackgroundTrans",
+        "v" WERSJA
+    )
+    launcherGui.SetFont("s10 Norm", "Segoe UI")
+
+    ; --- Strzałka >> w prawym dolnym rogu głównego okna ---
+    launcher["expandBtn"] := launcherGui.Add(
+        "Button",
+        "x" expandBtnX " y" expandBtnY " w" expandBtnW " h" expandBtnH,
+        launcherExpanded ? Chr(0x25C4) : Chr(0x25BA)
+    )
+    RegisterControlTooltip(launcher["expandBtn"], "Rozwiń lub zwiń dodatkowy panel")
+    launcher["expandBtn"].OnEvent("Click", ToggleLauncherDrawer)
+
+    ; --- Panel rozwijany po prawej stronie z przyciskami pineski, edycji i + ---
+    drawerGap := 16
+    drawerW := 280
+    drawerX := 18 + panelW + drawerGap
+    drawerY := 16
+    drawerH := (expandBtnY + expandBtnH) - drawerY
+    favInnerX := drawerX + 12
+    favInnerW := drawerW - 24
+
+    launcher["favPanelBg"] := launcherGui.Add(
+        "Text",
+        "x" drawerX " y" drawerY " w" drawerW " h" drawerH " BackgroundF7F9FB Hidden",
+        ""
+    )
+
+    miniBtnW := 26
+    miniBtnH := 24
+    miniGap := 5
+    titleW := favInnerW - (miniBtnW * 3 + miniGap * 2 + 6)
+
+    launcherGui.SetFont("s10.5 Bold", "Segoe UI")
+    launcher["favPanelTitle"] := launcherGui.Add(
+        "Text",
+        "x" favInnerX " y" (drawerY + 11) " w" titleW " h22 BackgroundTrans Hidden",
+        "Ulubione komendy"
+    )
+
+    pinBtnX := favInnerX + titleW + 6
+    editBtnX := pinBtnX + miniBtnW + miniGap
+    addBtnX := editBtnX + miniBtnW + miniGap
+
+    launcherGui.SetFont("s10 Norm", "Segoe MDL2 Assets")
+    launcher["favPinBtn"] := launcherGui.Add(
+        "Button",
+        "x" pinBtnX " y" (drawerY + 10) " w" miniBtnW " h" miniBtnH " Hidden",
+        favDrawerPinned ? Chr(0xE718) : Chr(0xE77A)
+    )
+    RegisterControlTooltip(
+        launcher["favPinBtn"],
+        favDrawerPinned ? "Odepnij panel boczny (nie będzie otwarty przy starcie)" : "Przypnij panel boczny na stałe"
+    )
+    launcher["favPinBtn"].OnEvent("Click", ToggleFavDrawerPin)
+
+    launcherGui.SetFont("s9.5 Bold", "Segoe UI")
+    launcher["favEditBtn"] := launcherGui.Add(
+        "Button",
+        "x" editBtnX " y" (drawerY + 10) " w" miniBtnW " h" miniBtnH " Hidden",
+        "✎"
+    )
+    RegisterControlTooltip(launcher["favEditBtn"], "Edytuj przyciski")
+    launcher["favEditBtn"].OnEvent("Click", ToggleFavEditMode)
+
+    launcher["favAddBtn"] := launcherGui.Add(
+        "Button",
+        "x" addBtnX " y" (drawerY + 10) " w" miniBtnW " h" miniBtnH " Hidden",
+        "+"
+    )
+    RegisterControlTooltip(launcher["favAddBtn"], "Dodaj nowy przycisk")
+    launcher["favAddBtn"].OnEvent("Click", OnFavAddClick)
+
+    launcherGui.SetFont("s8.5 Norm", "Segoe UI")
+    launcher["favModeStatus"] := launcherGui.Add(
+        "Text",
+        "x" favInnerX " y" (drawerY + 80) " w" favInnerW " h20 c555555 BackgroundTrans Hidden",
+        ""
+    )
+    RenderFavoriteButtons()
+    launcherGui.SetFont("s10 Norm", "Segoe UI")
+
+    launcherGui.OnEvent("Close", (*) => ExitApp())
+    ApplyWindowIcon(launcherGui, iconPath)
 }
-
-launcherGui.SetFont("s10 Norm", "Segoe UI")
-launcherGui.SetFont("Bold")
-launcherGui.Add("Text", "xm y" (statStartY + statH + 14) " w" panelW " Center", "Wybierz program do uruchomienia:")
-launcherGui.SetFont("Norm")
-
-borderPx := 5
-btnW := 260
-btnH := 42
-btnCenterX := 18 + (panelW - btnW) // 2
-
-global resBorderImg := CreateGradientBorderImage(btnW, btnH, borderPx, "res_border")
-resFramePic := launcherGui.Add("Picture", "x" btnCenterX " y+12 w" btnW " h" btnH, resBorderImg)
-resFramePic.GetPos(&resX, &resY)
-btnOpenRestarter := launcherGui.Add(
-    "Button",
-    "x" (resX + borderPx) " y" (resY + borderPx) " w" (btnW - borderPx * 2) " h" (btnH - borderPx * 2),
-    "Restarter"
-)
-btnOpenRestarter.OnEvent("Click", (*) => SwitchWindow("RESTARTER"))
-
-global sssBorderImg := CreateGradientBorderImage(btnW, btnH, borderPx, "sss_border")
-sssFramePic := launcherGui.Add("Picture", "x" btnCenterX " y+10 w" btnW " h" btnH, sssBorderImg)
-sssFramePic.GetPos(&sssX, &sssY)
-btnOpenSSS := launcherGui.Add(
-    "Button",
-    "x" (sssX + borderPx) " y" (sssY + borderPx) " w" (btnW - borderPx * 2) " h" (btnH - borderPx * 2),
-    "Ulepszenie do SSS"
-)
-btnOpenSSS.OnEvent("Click", (*) => SwitchWindow("SSS"))
-
-global figBorderImg := CreateGradientBorderImage(btnW, btnH, borderPx, "fig_border")
-figFramePic := launcherGui.Add("Picture", "x" btnCenterX " y+10 w" btnW " h" btnH, figBorderImg)
-figFramePic.GetPos(&figX, &figY)
-btnOpenFigurka := launcherGui.Add(
-    "Button",
-    "x" (figX + borderPx) " y" (figY + borderPx) " w" (btnW - borderPx * 2) " h" (btnH - borderPx * 2),
-    "Kalkulator figurki"
-)
-btnOpenFigurka.OnEvent("Click", (*) => SwitchWindow("FIGURKA"))
-
-global wypBorderImg := CreateGradientBorderImage(btnW, btnH, borderPx, "wyp_border")
-wypFramePic := launcherGui.Add("Picture", "x" btnCenterX " y+10 w" btnW " h" btnH, wypBorderImg)
-wypFramePic.GetPos(&wypX, &wypY, , &wypH)
-btnOpenWyprawy := launcherGui.Add(
-    "Button",
-    "x" (wypX + borderPx) " y" (wypY + borderPx) " w" (btnW - borderPx * 2) " h" (btnH - borderPx * 2),
-    "Wyprawy"
-)
-btnOpenWyprawy.OnEvent("Click", (*) => SwitchWindow("WYPRAWY"))
-
-; --- Znak wodny z numerem wersji w lewym dolnym rogu ---
-expandBtnW := 34
-expandBtnH := 24
-expandBtnX := 18 + panelW - expandBtnW
-expandBtnY := wypY + wypH + 10
-
-launcherGui.SetFont("s8 Norm", "Segoe UI")
-launcher["versionWatermark"] := launcherGui.Add(
-    "Text",
-    "xm y" (expandBtnY + 5) " w120 h18 cB0B5BC BackgroundTrans",
-    "v" WERSJA
-)
-launcherGui.SetFont("s10 Norm", "Segoe UI")
-
-; --- Strzałka >> w prawym dolnym rogu głównego okna ---
-expandBtnW := 34
-expandBtnH := 24
-expandBtnX := 18 + panelW - expandBtnW
-expandBtnY := wypY + wypH + 10
-
-launcher["expandBtn"] := launcherGui.Add(
-    "Button",
-    "x" expandBtnX " y" expandBtnY " w" expandBtnW " h" expandBtnH,
-    launcherExpanded ? Chr(0x25C4) : Chr(0x25BA)
-)
-RegisterControlTooltip(launcher["expandBtn"], "Rozwiń lub zwiń dodatkowy panel")
-launcher["expandBtn"].OnEvent("Click", ToggleLauncherDrawer)
-
-; --- Panel rozwijany po prawej stronie z przyciskami pineski, edycji i + ---
-drawerGap := 16
-drawerW := 280
-drawerX := 18 + panelW + drawerGap
-drawerY := 16
-drawerH := (expandBtnY + expandBtnH) - drawerY
-favInnerX := drawerX + 12
-favInnerW := drawerW - 24
-
-launcher["favPanelBg"] := launcherGui.Add(
-    "Text",
-    "x" drawerX " y" drawerY " w" drawerW " h" drawerH " BackgroundF7F9FB Hidden",
-    ""
-)
-
-miniBtnW := 26
-miniBtnH := 24
-miniGap := 5
-titleW := favInnerW - (miniBtnW * 3 + miniGap * 2 + 6)
-
-launcherGui.SetFont("s10.5 Bold", "Segoe UI")
-launcher["favPanelTitle"] := launcherGui.Add(
-    "Text",
-    "x" favInnerX " y" (drawerY + 11) " w" titleW " h22 BackgroundTrans Hidden",
-    "Ulubione komendy"
-)
-
-pinBtnX := favInnerX + titleW + 6
-editBtnX := pinBtnX + miniBtnW + miniGap
-addBtnX := editBtnX + miniBtnW + miniGap
-
-launcherGui.SetFont("s10 Norm", "Segoe MDL2 Assets")
-launcher["favPinBtn"] := launcherGui.Add(
-    "Button",
-    "x" pinBtnX " y" (drawerY + 10) " w" miniBtnW " h" miniBtnH " Hidden",
-    favDrawerPinned ? Chr(0xE718) : Chr(0xE77A)
-)
-RegisterControlTooltip(
-    launcher["favPinBtn"],
-    favDrawerPinned ? "Odepnij panel boczny (nie będzie otwarty przy starcie)" : "Przypnij panel boczny na stałe"
-)
-launcher["favPinBtn"].OnEvent("Click", ToggleFavDrawerPin)
-
-launcherGui.SetFont("s9.5 Bold", "Segoe UI")
-launcher["favEditBtn"] := launcherGui.Add(
-    "Button",
-    "x" editBtnX " y" (drawerY + 10) " w" miniBtnW " h" miniBtnH " Hidden",
-    "✎"
-)
-RegisterControlTooltip(launcher["favEditBtn"], "Edytuj przyciski")
-launcher["favEditBtn"].OnEvent("Click", ToggleFavEditMode)
-
-launcher["favAddBtn"] := launcherGui.Add(
-    "Button",
-    "x" addBtnX " y" (drawerY + 10) " w" miniBtnW " h" miniBtnH " Hidden",
-    "+"
-)
-RegisterControlTooltip(launcher["favAddBtn"], "Dodaj nowy przycisk")
-launcher["favAddBtn"].OnEvent("Click", OnFavAddClick)
-
-launcherGui.SetFont("s8.5 Norm", "Segoe UI")
-launcher["favModeStatus"] := launcherGui.Add(
-    "Text",
-    "x" favInnerX " y" (drawerY + 80) " w" favInnerW " h20 c555555 BackgroundTrans Hidden",
-    ""
-)
-RenderFavoriteButtons()
-launcherGui.SetFont("s10 Norm", "Segoe UI")
-
-launcherGui.OnEvent("Close", (*) => ExitApp())
-ApplyWindowIcon(launcherGui, iconPath)
 
 OnSSSTagChkClick(*) {
     global sss
