@@ -1,11 +1,678 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-
-WERSJA := "1.1.4"
+WERSJA := "1.2.0"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
-; Wywołaj przy starcie (w tle lub przed pokazaniem GUI)
+; =====================================================================
+; SYSTEM MOTYWÓW (17 MOTYWÓW KOLORYSTYCZNYCH + OBSŁUGA WIN32 / DWM)
+; =====================================================================
+
+global customThemedControls := Map()
+
+global ThemeOrder := ["Light", "SolarizedLight", "OneLight", "Dark", "Discord", "Midnight", "Sanakan", "Dracula", "Nord", "Catppuccin", "Gruvbox", "TokyoNight", "OneDark", "MonokaiPro", "RosePine", "Kanagawa", "Everforest"]
+
+global Themes := Map(
+    "Light", {
+		btnBg: "E1E1E1",
+		btnHoverBg: "D0E4F7",
+		btnBorder: "ADADAD",
+        key: "Light",
+        name: "Jasny (Klasyczny)",
+        isDark: false,
+        bg: "F0F0F0",
+        panelBg: "F7F9FB",
+        inputBg: "FFFFFF",
+        text: "1E1E1E",
+        mutedText: "555555",
+        watermark: "B0B5BC",
+        linkText: "0078D7",
+        tblHeaderBg: "EDE6DA",
+        tblHeaderBorder: "D6CEC0",
+        tblHeaderText: "4A443B",
+        tblRowOdd: "F4F6F9",
+        tblRowEven: "EAEFF5",
+        tblEmptyText: "999999",
+        tblReadyBg: "DFF6DD",
+        tblReadyText: "107C10",
+        tblReadyName: "0B5A0B",
+        reBgBgr: 0x00FBF9F7,
+        reTextBgr: 0x001E1E1E,
+        reGreenBgr: 0x003B7F1B,
+        reRedBgr: 0x002828C6,
+        reBlueBgr: 0x00C06515,
+        reGrayBgr: 0x00666666
+    },
+    "Dark", {
+		btnBg: "333337",
+		btnHoverBg: "45454A",
+		btnBorder: "55555B",
+        key: "Dark",
+        name: "Ciemny (Grafitowy)",
+        isDark: true,
+        bg: "1E1E1E",
+		panelBg: "252526",
+		inputBg: "3C3C40",
+        text: "EAEAEA",
+        mutedText: "A6A6A6",
+        watermark: "6E737D",
+        linkText: "4CC2FF",
+        tblHeaderBg: "323236",
+        tblHeaderBorder: "45454B",
+        tblHeaderText: "DCDCDC",
+        tblRowOdd: "242426",
+        tblRowEven: "2B2B2E",
+        tblEmptyText: "6E6E73",
+        tblReadyBg: "1E3A29",
+        tblReadyText: "6CCB5F",
+        tblReadyName: "8EE082",
+        reBgBgr: 0x00262525,
+        reTextBgr: 0x00EAEAEA,
+        reGreenBgr: 0x005FCB6C,
+        reRedBgr: 0x006B6BFF,
+        reBlueBgr: 0x00FFC24C,
+        reGrayBgr: 0x009E9E9E
+    },
+    "Discord", {
+		btnBg: "3B3E45",
+		btnHoverBg: "4E525B",
+		btnBorder: "585C66",
+        key: "Discord",
+        name: "Discord Dark (Onyx)",
+        isDark: true,
+        bg: "313338",
+        panelBg: "2B2D31",
+        inputBg: "1E1F22",
+        text: "F2F3F5",
+        mutedText: "B5BAC1",
+        watermark: "72767D",
+        linkText: "5865F2",
+        tblHeaderBg: "232428",
+        tblHeaderBorder: "3F4147",
+        tblHeaderText: "DBDEE1",
+        tblRowOdd: "2B2D31",
+        tblRowEven: "35373C",
+        tblEmptyText: "6D6F78",
+        tblReadyBg: "1F3B2C",
+        tblReadyText: "57F287",
+        tblReadyName: "80F5A4",
+        reBgBgr: 0x00312D2B,
+        reTextBgr: 0x00F5F3F2,
+        reGreenBgr: 0x0087F257,
+        reRedBgr: 0x006865ED,
+        reBlueBgr: 0x00F2A558,
+        reGrayBgr: 0x00A8A39B
+    },
+    "Midnight", {
+		btnBg: "23304A",
+		btnHoverBg: "2F4164",
+		btnBorder: "3E547E",
+        key: "Midnight",
+        name: "Midnight Blue (Nocny Granat)",
+        isDark: true,
+        bg: "141B29",
+        panelBg: "1C2538",
+        inputBg: "101622",
+        text: "E6EEF8",
+        mutedText: "94A3B8",
+        watermark: "5C6D85",
+        linkText: "38BDF8",
+        tblHeaderBg: "222E46",
+        tblHeaderBorder: "334466",
+        tblHeaderText: "CBD5E1",
+        tblRowOdd: "182132",
+        tblRowEven: "1F2A40",
+        tblEmptyText: "5B6B82",
+        tblReadyBg: "153B33",
+        tblReadyText: "4ADE80",
+        tblReadyName: "86EFAC",
+        reBgBgr: 0x0038251C,
+        reTextBgr: 0x00F8EEE6,
+        reGreenBgr: 0x0080DE4A,
+        reRedBgr: 0x007171F8,
+        reBlueBgr: 0x00F8BD38,
+        reGrayBgr: 0x00B8A394
+    },
+    "Sanakan", {
+		btnBg: "31273F",
+		btnHoverBg: "423554",
+		btnBorder: "5A4872",
+        key: "Sanakan",
+        name: "Sakura / Amethyst (Sanakan Dark)",
+        isDark: true,
+        bg: "1D1824",
+        panelBg: "262030",
+        inputBg: "17131D",
+        text: "F3EAF8",
+        mutedText: "B3A2C2",
+        watermark: "766585",
+        linkText: "C77DFF",
+        tblHeaderBg: "31283E",
+        tblHeaderBorder: "493B5C",
+        tblHeaderText: "E2D4F0",
+        tblRowOdd: "221C2B",
+        tblRowEven: "2A2335",
+        tblEmptyText: "6F5F7D",
+        tblReadyBg: "223A2E",
+        tblReadyText: "6EE7B7",
+        tblReadyName: "A7F3D0",
+        reBgBgr: 0x00302026,
+        reTextBgr: 0x00F8EAF3,
+        reGreenBgr: 0x00B7E76E,
+        reRedBgr: 0x008571FB,
+        reBlueBgr: 0x00FF7DC7,
+        reGrayBgr: 0x00C2A2B3
+    },
+	"Dracula", {
+        key: "Dracula",
+        name: "Dracula (Fioletowy Neon)",
+        isDark: true,
+        bg: "282A36",
+        panelBg: "21222C",
+        inputBg: "343746",
+        btnBg: "383A59",
+        btnHoverBg: "484B70",
+        btnBorder: "6272A4",
+        text: "F8F8F2",
+        mutedText: "9AA2C6",
+        watermark: "6272A4",
+        linkText: "BD93F9",
+        tblHeaderBg: "1E1F29",
+        tblHeaderBorder: "44475A",
+        tblHeaderText: "F8F8F2",
+        tblRowOdd: "282A36",
+        tblRowEven: "2E303E",
+        tblEmptyText: "6272A4",
+        tblReadyBg: "213B30",
+        tblReadyText: "50FA7B",
+        tblReadyName: "8BE9FD",
+        reBgBgr: 0x002C2221,
+        reTextBgr: 0x00F2F8F8,
+        reGreenBgr: 0x007BFA50,
+        reRedBgr: 0x005555FF,
+        reBlueBgr: 0x00F993BD,
+        reGrayBgr: 0x00A47262
+    },
+    "Nord", {
+        key: "Nord",
+        name: "Nord (Arktyczny Błękit)",
+        isDark: true,
+        bg: "2E3440",
+        panelBg: "272C36",
+        inputBg: "3B4252",
+        btnBg: "3B4252",
+        btnHoverBg: "4C566A",
+        btnBorder: "5E81AC",
+        text: "ECEFF4",
+        mutedText: "A5B1C2",
+        watermark: "616E88",
+        linkText: "88C0D0",
+        tblHeaderBg: "242933",
+        tblHeaderBorder: "434C5E",
+        tblHeaderText: "E5E9F0",
+        tblRowOdd: "2E3440",
+        tblRowEven: "353C4A",
+        tblEmptyText: "616E88",
+        tblReadyBg: "2B3E38",
+        tblReadyText: "A3BE8C",
+        tblReadyName: "8FBCBB",
+        reBgBgr: 0x00362C27,
+        reTextBgr: 0x00F4EFEC,
+        reGreenBgr: 0x008CBEA3,
+        reRedBgr: 0x006A61BF,
+        reBlueBgr: 0x00D0C088,
+        reGrayBgr: 0x00886E61
+    },
+    "Catppuccin", {
+        key: "Catppuccin",
+        name: "Catppuccin Mocha (Pastelowy Ciemny)",
+        isDark: true,
+        bg: "1E1E2E",
+        panelBg: "181825",
+        inputBg: "313244",
+        btnBg: "313244",
+        btnHoverBg: "45475A",
+        btnBorder: "585B70",
+        text: "CDD6F4",
+        mutedText: "A6ADC8",
+        watermark: "6C7086",
+        linkText: "89B4FA",
+        tblHeaderBg: "11111B",
+        tblHeaderBorder: "313244",
+        tblHeaderText: "BAC2DE",
+        tblRowOdd: "1E1E2E",
+        tblRowEven: "242437",
+        tblEmptyText: "6C7086",
+        tblReadyBg: "1E382D",
+        tblReadyText: "A6E3A1",
+        tblReadyName: "94E2D5",
+        reBgBgr: 0x00251818,
+        reTextBgr: 0x00F4D6CD,
+        reGreenBgr: 0x00A1E3A6,
+        reRedBgr: 0x00A88BF3,
+        reBlueBgr: 0x00FAB489,
+        reGrayBgr: 0x0086706C
+    },
+    "Gruvbox", {
+        key: "Gruvbox",
+        name: "Gruvbox Dark (Ciepły Retro)",
+        isDark: true,
+        bg: "282828",
+        panelBg: "1D2021",
+        inputBg: "3C3836",
+        btnBg: "3C3836",
+        btnHoverBg: "504945",
+        btnBorder: "665C54",
+        text: "EBDBB2",
+        mutedText: "BDAE93",
+        watermark: "7C6F64",
+        linkText: "FABD2F",
+        tblHeaderBg: "1D2021",
+        tblHeaderBorder: "504945",
+        tblHeaderText: "D5C4A1",
+        tblRowOdd: "282828",
+        tblRowEven: "32302F",
+        tblEmptyText: "7C6F64",
+        tblReadyBg: "2D3A24",
+        tblReadyText: "B8BB26",
+        tblReadyName: "8EC07C",
+        reBgBgr: 0x0021201D,
+        reTextBgr: 0x00B2DBEB,
+        reGreenBgr: 0x0026BBB8,
+        reRedBgr: 0x003449FB,
+        reBlueBgr: 0x002FFDFA,
+        reGrayBgr: 0x00646F7C
+    },
+    "TokyoNight", {
+        key: "TokyoNight",
+        name: "Tokyo Night (Cyberpunk Indygowy)",
+        isDark: true,
+        bg: "1A1B26",
+        panelBg: "16161E",
+        inputBg: "292E42",
+        btnBg: "292E42",
+        btnHoverBg: "3B4261",
+        btnBorder: "545C7E",
+        text: "C0CAF5",
+        mutedText: "9AA5CE",
+        watermark: "565F89",
+        linkText: "7AA2F7",
+        tblHeaderBg: "13131A",
+        tblHeaderBorder: "292E42",
+        tblHeaderText: "A9B1D6",
+        tblRowOdd: "1A1B26",
+        tblRowEven: "202230",
+        tblEmptyText: "565F89",
+        tblReadyBg: "1C3832",
+        tblReadyText: "9ECE6A",
+        tblReadyName: "7DCFFF",
+        reBgBgr: 0x001E1616,
+        reTextBgr: 0x00F5CAC0,
+        reGreenBgr: 0x006ACE9E,
+        reRedBgr: 0x008E7AF7,
+        reBlueBgr: 0x00F7A27A,
+        reGrayBgr: 0x00895F56
+    },
+    "SolarizedLight", {
+        key: "SolarizedLight",
+        name: "Solarized Light (Kremowy Pergamin)",
+        isDark: false,
+        bg: "FDF6E3",
+        panelBg: "EEE8D5",
+        inputBg: "FFFDF7",
+        btnBg: "EEE8D5",
+        btnHoverBg: "E2DBC4",
+        btnBorder: "93A1A1",
+        text: "586E75",
+        mutedText: "839496",
+        watermark: "93A1A1",
+        linkText: "268BD2",
+        tblHeaderBg: "E6DFC8",
+        tblHeaderBorder: "D3CBB3",
+        tblHeaderText: "475B62",
+        tblRowOdd: "FDF6E3",
+        tblRowEven: "F5EEDB",
+        tblEmptyText: "93A1A1",
+        tblReadyBg: "E2F0D9",
+        tblReadyText: "6B8E23",
+        tblReadyName: "2AA198",
+        reBgBgr: 0x00D5E8EE,
+        reTextBgr: 0x00756E58,
+        reGreenBgr: 0x00009985,
+        reRedBgr: 0x002F32DC,
+        reBlueBgr: 0x00D28B26,
+        reGrayBgr: 0x00A1A193
+    },
+	"OneDark", {
+        key: "OneDark",
+        name: "One Dark Pro (Klasyk Atom / VS Code)",
+        isDark: true,
+        bg: "282C34",
+        panelBg: "21252B",
+        inputBg: "323842",
+        btnBg: "323842",
+        btnHoverBg: "3E4451",
+        btnBorder: "528BFF",
+        text: "ABB2BF",
+        mutedText: "828997",
+        watermark: "5C6370",
+        linkText: "61AFEF",
+        tblHeaderBg: "1E2227",
+        tblHeaderBorder: "3E4451",
+        tblHeaderText: "D7DAE0",
+        tblRowOdd: "282C34",
+        tblRowEven: "2C313A",
+        tblEmptyText: "5C6370",
+        tblReadyBg: "253B2E",
+        tblReadyText: "98C379",
+        tblReadyName: "56B6C2",
+        reBgBgr: 0x002B2521,
+        reTextBgr: 0x00BFB2AB,
+        reGreenBgr: 0x0079C398,
+        reRedBgr: 0x00756CE0,
+        reBlueBgr: 0x00EFAF61,
+        reGrayBgr: 0x0070635C
+    },
+    "MonokaiPro", {
+        key: "MonokaiPro",
+        name: "Monokai Pro (Sublime / Złoto i Róż)",
+        isDark: true,
+        bg: "2D2A2E",
+        panelBg: "221F22",
+        inputBg: "3B373D",
+        btnBg: "3B373D",
+        btnHoverBg: "4B464E",
+        btnBorder: "727072",
+        text: "FCFCFA",
+        mutedText: "A5A3A6",
+        watermark: "727072",
+        linkText: "FFD866",
+        tblHeaderBg: "19181A",
+        tblHeaderBorder: "49464B",
+        tblHeaderText: "FCFCFA",
+        tblRowOdd: "2D2A2E",
+        tblRowEven: "353136",
+        tblEmptyText: "727072",
+        tblReadyBg: "293E2D",
+        tblReadyText: "A9DC76",
+        tblReadyName: "78DCE8",
+        reBgBgr: 0x00221F22,
+        reTextBgr: 0x00FAFCFC,
+        reGreenBgr: 0x0076DCA9,
+        reRedBgr: 0x008861FF,
+        reBlueBgr: 0x0066D8FF,
+        reGrayBgr: 0x00727072
+    },
+    "RosePine", {
+        key: "RosePine",
+        name: "Rosé Pine (Aksamitny Róż i Śliwka)",
+        isDark: true,
+        bg: "191724",
+        panelBg: "1F1D2E",
+        inputBg: "2A273F",
+        btnBg: "26233A",
+        btnHoverBg: "363252",
+        btnBorder: "6E6A86",
+        text: "E0DEF4",
+        mutedText: "908CAA",
+        watermark: "6E6A86",
+        linkText: "EBBCBA",
+        tblHeaderBg: "15131E",
+        tblHeaderBorder: "2A273F",
+        tblHeaderText: "E0DEF4",
+        tblRowOdd: "191724",
+        tblRowEven: "211E30",
+        tblEmptyText: "6E6A86",
+        tblReadyBg: "1F343D",
+        tblReadyText: "9CCFD8",
+        tblReadyName: "EBBCBA",
+        reBgBgr: 0x002E1D1F,
+        reTextBgr: 0x00F4DEE0,
+        reGreenBgr: 0x00D8CF9C,
+        reRedBgr: 0x00926FEB,
+        reBlueBgr: 0x00BABCEB,
+        reGrayBgr: 0x00866A6E
+    },
+    "Kanagawa", {
+        key: "Kanagawa",
+        name: "Kanagawa (Japoński Atrament Sumi)",
+        isDark: true,
+        bg: "1F1F28",
+        panelBg: "16161D",
+        inputBg: "2A2A37",
+        btnBg: "2A2A37",
+        btnHoverBg: "363646",
+        btnBorder: "54546D",
+        text: "DCD7BA",
+        mutedText: "A6A69C",
+        watermark: "727169",
+        linkText: "7E9CD8",
+        tblHeaderBg: "16161D",
+        tblHeaderBorder: "363646",
+        tblHeaderText: "C8C093",
+        tblRowOdd: "1F1F28",
+        tblRowEven: "262631",
+        tblEmptyText: "727169",
+        tblReadyBg: "25372A",
+        tblReadyText: "98BB6C",
+        tblReadyName: "7FB4CA",
+        reBgBgr: 0x001D1616,
+        reTextBgr: 0x00BAD7DC,
+        reGreenBgr: 0x006CBB98,
+        reRedBgr: 0x00625DE4,
+        reBlueBgr: 0x00D89C7E,
+        reGrayBgr: 0x00697172
+    },
+    "Everforest", {
+        key: "Everforest",
+        name: "Everforest Dark (Leśna Zieleń i Mech)",
+        isDark: true,
+        bg: "2D353B",
+        panelBg: "232A2E",
+        inputBg: "3A454A",
+        btnBg: "343F44",
+        btnHoverBg: "425056",
+        btnBorder: "56635F",
+        text: "D3C6AA",
+        mutedText: "9DA9A0",
+        watermark: "7A8478",
+        linkText: "A7C080",
+        tblHeaderBg: "1E2326",
+        tblHeaderBorder: "475258",
+        tblHeaderText: "D3C6AA",
+        tblRowOdd: "2D353B",
+        tblRowEven: "343F44",
+        tblEmptyText: "7A8478",
+        tblReadyBg: "334535",
+        tblReadyText: "A7C080",
+        tblReadyName: "83C092",
+        reBgBgr: 0x002E2A23,
+        reTextBgr: 0x00AAC6D3,
+        reGreenBgr: 0x0080C0A7,
+        reRedBgr: 0x00807EE6,
+        reBlueBgr: 0x00BBB77F,
+        reGrayBgr: 0x0078847A
+    },
+    "OneLight", {
+        key: "OneLight",
+        name: "One Light (Chłodny Jasny Szary)",
+        isDark: false,
+        bg: "FAFAFA",
+        panelBg: "F0F0F2",
+        inputBg: "FFFFFF",
+        btnBg: "EAEAEF",
+        btnHoverBg: "DCE4F2",
+        btnBorder: "C2C4CC",
+        text: "383A42",
+        mutedText: "696C77",
+        watermark: "A0A1A7",
+        linkText: "4078F2",
+        tblHeaderBg: "E5E5E6",
+        tblHeaderBorder: "D0D0D4",
+        tblHeaderText: "383A42",
+        tblRowOdd: "FAFAFA",
+        tblRowEven: "F2F2F4",
+        tblEmptyText: "A0A1A7",
+        tblReadyBg: "E1F3E4",
+        tblReadyText: "50A14F",
+        tblReadyName: "0184BC",
+        reBgBgr: 0x00F2F0F0,
+        reTextBgr: 0x00423A38,
+        reGreenBgr: 0x004FA150,
+        reRedBgr: 0x004956E4,
+        reBlueBgr: 0x00F27840,
+        reGrayBgr: 0x00A7A1A0
+    }
+)
+
+MarkCustomThemed(ctrl) {
+    global customThemedControls
+    if IsObject(ctrl)
+        customThemedControls[ctrl.Hwnd] := true
+    return ctrl
+}
+
+SetWindowDarkTitleBar(hwnd, enableDark) {
+    if !DllCall("IsWindow", "Ptr", hwnd)
+        return
+    val := Buffer(4, 0)
+    NumPut("Int", enableDark ? 1 : 0, val, 0)
+    ; DWMWA_USE_IMMERSIVE_DARK_MODE = 20 (Win 10 2004+ / Win 11) oraz 19 (starsze buildy Win 10)
+    DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", hwnd, "UInt", 20, "Ptr", val.Ptr, "UInt", 4)
+    DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", hwnd, "UInt", 19, "Ptr", val.Ptr, "UInt", 4)
+}
+
+ApplyThemeToGui(guiObj, theme := "") {
+    global customThemedControls
+    if !IsObject(guiObj)
+        return
+    if !IsObject(theme)
+        theme := GetTheme()
+
+    guiObj.BackColor := theme.bg
+    SetWindowDarkTitleBar(guiObj.Hwnd, theme.isDark)
+
+    for ctrl in guiObj {
+        ctrlType := ctrl.Type
+        isCustom := customThemedControls.Has(ctrl.Hwnd)
+
+        if (ctrlType = "Text" || ctrlType = "CheckBox" || ctrlType = "Radio" || ctrlType = "GroupBox") {
+            if !isCustom {
+                try ctrl.SetFont("c" theme.text)
+            }
+            if (ctrlType = "CheckBox" || ctrlType = "Radio") {
+                try DllCall("uxtheme\SetWindowTheme", "Ptr", ctrl.Hwnd, "Str", theme.isDark ? "DarkMode_Explorer" : "", "Ptr", 0)
+            }
+        } else if (ctrlType = "Edit") {
+			try ctrl.Opt("Background" theme.inputBg)
+			try ctrl.SetFont("c" theme.text)
+			try DllCall("uxtheme\SetWindowTheme", "Ptr", ctrl.Hwnd, "Str", theme.isDark ? "DarkMode_Explorer" : "", "Ptr", 0)
+			SyncSinglePlaceholder(ctrl.Hwnd)
+        } else if (ctrlType = "DropDownList" || ctrlType = "ComboBox") {
+            try ctrl.SetFont("c" theme.text)
+            try DllCall("uxtheme\SetWindowTheme", "Ptr", ctrl.Hwnd, "Str", theme.isDark ? "DarkMode_CFD" : "", "Ptr", 0)
+
+            cbi := Buffer(40 + A_PtrSize * 3, 0)
+            NumPut("UInt", cbi.Size, cbi, 0)
+            if DllCall("user32\GetComboBoxInfo", "Ptr", ctrl.Hwnd, "Ptr", cbi.Ptr) {
+                hwndList := NumGet(cbi, 40 + A_PtrSize * 2, "Ptr")
+                if hwndList
+                    try DllCall("uxtheme\SetWindowTheme", "Ptr", hwndList, "Str", theme.isDark ? "DarkMode_Explorer" : "", "Ptr", 0)
+            }
+        } else if (ctrlType = "Button") {
+            if theme.isDark {
+                try DllCall("uxtheme\SetWindowTheme", "Ptr", ctrl.Hwnd, "Str", "", "Str", "")
+            } else {
+                try DllCall("uxtheme\SetWindowTheme", "Ptr", ctrl.Hwnd, "Ptr", 0, "Ptr", 0)
+            }
+        } else if (ctrlType = "Custom") {
+            try SendMessage(0x0443, 0, theme.reBgBgr, ctrl.Hwnd)
+            try DllCall("uxtheme\SetWindowTheme", "Ptr", ctrl.Hwnd, "Str", theme.isDark ? "DarkMode_Explorer" : "", "Ptr", 0)
+        }
+        try ctrl.Redraw()
+    }
+    try DllCall("RedrawWindow", "Ptr", guiObj.Hwnd, "Ptr", 0, "Ptr", 0, "UInt", 0x0085)
+}
+
+global customPlaceholders := Map()
+
+SetEditPlaceholder(editCtrl, placeholderText) {
+    global customPlaceholders
+    hwnd := editCtrl.Hwnd
+    customPlaceholders[hwnd] := {
+        ctrl: editCtrl,
+        text: placeholderText,
+        isShowing: false
+    }
+
+    ; Wyłącz systemowy EM_SETCUEBANNER (gdyby był wcześniej ustawiony)
+    DllCall("User32\SendMessageW", "Ptr", hwnd, "UInt", 0x1501, "Ptr", 1, "Str", "")
+
+    editCtrl.OnEvent("Focus", (*) => OnCustomPlaceholderFocus(hwnd))
+    editCtrl.OnEvent("LoseFocus", (*) => OnCustomPlaceholderLoseFocus(hwnd))
+    SyncSinglePlaceholder(hwnd)
+}
+
+OnCustomPlaceholderFocus(hwnd) {
+    global customPlaceholders
+    if !customPlaceholders.Has(hwnd)
+        return
+    item := customPlaceholders[hwnd]
+    if item.isShowing {
+        item.isShowing := false
+        item.ctrl.SetFont("c" GetTheme().text)
+        item.ctrl.Value := ""
+    }
+}
+
+OnCustomPlaceholderLoseFocus(hwnd) {
+    global customPlaceholders
+    if !customPlaceholders.Has(hwnd)
+        return
+    item := customPlaceholders[hwnd]
+    if (!item.isShowing && Trim(item.ctrl.Value) = "") {
+        SyncSinglePlaceholder(hwnd)
+    }
+}
+
+SyncSinglePlaceholder(hwnd) {
+    global customPlaceholders
+    if !customPlaceholders.Has(hwnd)
+        return
+    item := customPlaceholders[hwnd]
+    if !DllCall("IsWindow", "Ptr", hwnd)
+        return
+
+    theme := GetTheme()
+    if (item.isShowing || Trim(item.ctrl.Value) = "") {
+        item.isShowing := true
+        ; W ciemnych motywach biały / bardzo jasny tekst pomocniczy, w jasnym szary
+        phColor := theme.isDark ? "FFFFFF" : theme.mutedText
+        item.ctrl.SetFont("c" phColor)
+        item.ctrl.Value := item.text
+    } else {
+        item.ctrl.SetFont("c" theme.text)
+    }
+}
+
+GetRealEditValue(editCtrl) {
+    global customPlaceholders
+    if customPlaceholders.Has(editCtrl.Hwnd) && customPlaceholders[editCtrl.Hwnd].isShowing
+        return ""
+    return editCtrl.Value
+}
+
+RefreshAllPlaceholders() {
+    global customPlaceholders
+    for hwnd, _ in customPlaceholders {
+        SyncSinglePlaceholder(hwnd)
+    }
+}
+
+; =====================================================================
+; SPRAWDZANIE AKTUALIZACJI Z GITHUBA
+; =====================================================================
+
 SprawdzAktualizacje()
 
 SprawdzAktualizacje() {
@@ -60,7 +727,6 @@ DecodeJsonEscapes(str) {
     s := StrReplace(s, "\/", "/")
     s := StrReplace(s, "\\", "\")
 
-    ; Dekodowanie znaków \uXXXX (np. polskie znaki z API GitHuba)
     while RegExMatch(s, "\\u([0-9A-Fa-f]{4})", &m) {
         ch := Chr(Integer("0x" m[1]))
         s := SubStr(s, 1, m.Pos - 1) . ch . SubStr(s, m.Pos + m.Len)
@@ -156,7 +822,6 @@ FetchScriptVersionAtCommit(sha) {
             }
         }
     } catch {
-        ; Ignorujemy błąd dla starszych commitów, w których nie było jeszcze zmiennej WERSJA
     }
 
     versionCache[cleanSha] := ""
@@ -177,6 +842,7 @@ PobierzOpisOstatniegoPusha() {
 
 ShowUpdateAvailableDialog(newVer, curVer, changelogText) {
     global iconPath
+    theme := GetTheme()
 
     userAccepted := false
     updGui := Gui("+AlwaysOnTop", "Dostępna aktualizacja — v" newVer)
@@ -188,20 +854,23 @@ ShowUpdateAvailableDialog(newVer, curVer, changelogText) {
     updGui.SetFont("s11 Bold", "Segoe UI")
     updGui.Add("Text", "xm ym w440", "Dostępna jest nowa wersja programu (" newVer ")")
     updGui.SetFont("s9.5 Norm", "Segoe UI")
-    updGui.Add("Text", "xm y+4 w440 c555555", "Twoja obecna wersja to: " curVer)
+    MarkCustomThemed(updGui.Add("Text", "xm y+4 w440 c" theme.mutedText, "Twoja obecna wersja to: " curVer))
 
     updGui.SetFont("s10 Bold", "Segoe UI")
     updGui.Add("Text", "xm y+12 w440", "Opis zmian z ostatniego pusha:")
     updGui.SetFont("s9.5 Norm", "Segoe UI")
 
     reNotes := updGui.Add("Custom", "ClassRichEdit50W xm y+6 w440 h140 +ReadOnly +VScroll -Tabstop +0x4 +0x1000 +0x0040")
-    SendMessage(0x0443, 0, 0x00FBF9F7, reNotes.Hwnd)
-    DllCall("SetWindowTextW", "Ptr", reNotes.Hwnd, "Str", changelogText)
+    SendMessage(0x0443, 0, theme.reBgBgr, reNotes.Hwnd)
+    DllCall("SetWindowTextW", "Ptr", reNotes.Hwnd, "Str", "")
+    AppendStyledRun(reNotes.Hwnd, changelogText, theme.reTextBgr)
 
     updGui.Add("Text", "xm y+12 w440", "Czy chcesz zaktualizować i zrestartować program teraz?")
 
     btnYes := updGui.Add("Button", "xm y+12 w215 h34 +Default", "Tak, aktualizuj")
     btnNo  := updGui.Add("Button", "x+10 yp w215 h34", "Później")
+
+    ApplyThemeToGui(updGui, theme)
 
     reNotes.OnEvent("Focus", (*) => LockStaticTextBox(reNotes.Hwnd, btnYes.Hwnd))
     btnYes.OnEvent("Click", (*) => (userAccepted := true, updGui.Destroy()))
@@ -221,13 +890,14 @@ LockStaticTextBox(hwnd, fallbackFocusHwnd) {
     if !DllCall("IsWindow", "Ptr", hwnd)
         return
     DllCall("HideCaret", "Ptr", hwnd)
-    SendMessage(0x00B1, -1, 0, hwnd) ; EM_SETSEL (-1, 0) - brak zaznaczenia
+    SendMessage(0x00B1, -1, 0, hwnd)
     if DllCall("IsWindow", "Ptr", fallbackFocusHwnd)
         DllCall("SetFocus", "Ptr", fallbackFocusHwnd)
 }
 
 ShowChangelogWindow(*) {
     global WERSJA, iconPath
+    theme := GetTheme()
 
     clGui := Gui("", "Changelog — Historia zmian (v" WERSJA ")")
     clGui.SetFont("s10", "Segoe UI")
@@ -238,29 +908,34 @@ ShowChangelogWindow(*) {
     clGui.SetFont("s11 Bold", "Segoe UI")
     clGui.Add("Text", "xm ym w520", "Historia zmian w repozytorium (ostatnie aktualizacje)")
     clGui.SetFont("s9 Norm", "Segoe UI")
-    txtSub := clGui.Add("Text", "xm y+4 w520 c555555", "Pobieranie listy zmian z GitHub...")
+    txtSub := MarkCustomThemed(clGui.Add("Text", "xm y+4 w520 c" theme.mutedText, "Pobieranie listy zmian z GitHub..."))
 
-    ; Kontrolka RichEdit bez migającego kursora i bez zaznaczania tekstu
     reLog := clGui.Add("Custom", "ClassRichEdit50W xm y+10 w520 h320 +ReadOnly +VScroll -Tabstop +0x4 +0x1000 +0x0040")
-    SendMessage(0x0443, 0, 0x00FBF9F7, reLog.Hwnd) ; EM_SETBKGNDCOLOR (#F7F9FB w formacie BGR)
+    SendMessage(0x0443, 0, theme.reBgBgr, reLog.Hwnd)
 
     btnRefresh := clGui.Add("Button", "xm y+12 w160 h32", "Odśwież")
     btnClose   := clGui.Add("Button", "x+10 yp w350 h32 +Default", "Zamknij")
 
-    ; EN_SETFOCUS (0x0100) przez OnCommand zamiast OnEvent("Focus") dla kontrolki Custom
+    ApplyThemeToGui(clGui, theme)
+
     reLog.OnCommand(0x0100, (*) => LockStaticTextBox(reLog.Hwnd, btnClose.Hwnd))
 
     SetLogText(textVal) {
-        DllCall("SetWindowTextW", "Ptr", reLog.Hwnd, "Str", textVal)
+        t := GetTheme()
+        SendMessage(0x0443, 0, t.reBgBgr, reLog.Hwnd)
+        DllCall("SetWindowTextW", "Ptr", reLog.Hwnd, "Str", "")
+        AppendStyledRun(reLog.Hwnd, textVal, t.reTextBgr)
         FinalizeRichEditTop(reLog.Hwnd)
         LockStaticTextBox(reLog.Hwnd, btnClose.Hwnd)
     }
 
     RenderFormattedChangelog(commits) {
+        t := GetTheme()
+        SendMessage(0x0443, 0, t.reBgBgr, reLog.Hwnd)
         DllCall("SetWindowTextW", "Ptr", reLog.Hwnd, "Str", "")
-        cDark := 0x1E1E1E
-        cBlue := 0xC06515
-        cGray := 0x666666
+        cDark := t.reTextBgr
+        cBlue := t.reBlueBgr
+        cGray := t.reGrayBgr
 
         for idx, c in commits {
             if (idx > 1)
@@ -326,7 +1001,6 @@ EnsureAppIcon() {
         if FileExist(localIcon) && (FileGetSize(localIcon) > 0)
             return localIcon
     } catch {
-        ; W razie braku internetu ignorujemy błąd — program użyje domyślnej ikony AHK
     }
     return ""
 }
@@ -335,10 +1009,8 @@ ApplyWindowIcon(guiObj, icoFile) {
     if (icoFile = "" || !FileExist(icoFile) || !IsObject(guiObj))
         return
     try {
-        ; 0x1 = IMAGE_ICON, 0x10 = LR_LOADFROMFILE
         hIconSmall := DllCall("LoadImage", "Ptr", 0, "Str", icoFile, "UInt", 1, "Int", 16, "Int", 16, "UInt", 0x10, "Ptr")
         hIconBig   := DllCall("LoadImage", "Ptr", 0, "Str", icoFile, "UInt", 1, "Int", 32, "Int", 32, "UInt", 0x10, "Ptr")
-        ; 0x0080 = WM_SETICON (0 = mała ikona w rogu okna, 1 = duża ikona na pasku zadań / Alt+Tab)
         if hIconSmall
             SendMessage(0x0080, 0, hIconSmall, guiObj.Hwnd)
         if hIconBig
@@ -346,7 +1018,6 @@ ApplyWindowIcon(guiObj, icoFile) {
     }
 }
 
-; Sprzątanie kopii zapasowej po udanej aktualizacji
 if FileExist(A_ScriptFullPath ".bak")
     try FileDelete(A_ScriptFullPath ".bak")
 
@@ -373,7 +1044,6 @@ ZaktualizujSkrypt(nowyKod) {
     }
 }
 
-
 if !DllCall("LoadLibrary", "Str", "Msftedit.dll", "Ptr") {
     MsgBox("Nie udało się załadować biblioteki Msftedit.dll.", "Błąd", "Icon!")
     ExitApp()
@@ -388,12 +1058,7 @@ global configIniPath := configDir "\config.ini"
 global tempAssetsDir := A_Temp "\SanakanBotAssets"
 global defaultAvatarBorderHex := "#9B30FF"
 
-
-global rawUrl := IniRead(configDir, "Expeditions", "ProfileUrl", "")
-global profileUrl := StrReplace(rawUrl, "/expeditions", "/profile")
-
 global favBtnControls := []
-
 
 OpenProfileUrl(url) {
     if (url != "") {
@@ -457,6 +1122,26 @@ WriteIniStr(section, key, value) {
     global configIniPath
     EnsureConfigDir()
     IniWrite(Trim(String(value)), configIniPath, section, key)
+}
+
+; Odczyt aktualnego motywu z config.ini
+global currentThemeKey := LoadSavedThemeKey()
+SetAppThemeMode(GetTheme().isDark)
+
+LoadSavedThemeKey() {
+    global Themes
+    saved := ReadIniStr("Appearance", "Theme", "Light")
+    if Themes.Has(saved)
+        return saved
+    WriteIniStr("Appearance", "Theme", "Light")
+    return "Light"
+}
+
+GetTheme() {
+    global Themes, currentThemeKey
+    if Themes.Has(currentThemeKey)
+        return Themes[currentThemeKey]
+    return Themes["Light"]
 }
 
 ReadItemID(name, defaultValue) {
@@ -579,7 +1264,7 @@ global FigureParts := [
 ; ZMIENNE STANU APLIKACJI I PROFILU / KAFELKÓW
 ; =====================================================================
 
-global activeMode := ""      ; "SSS", "RESTARTER", "FIGURKA", "WYPRAWY"
+global activeMode := ""
 global running := false
 global sendCount := 0
 global commands := []
@@ -591,7 +1276,6 @@ global favEditMode := false
 global favChannels := ["komendy-1", "komendy-2", "przygody", "komendowe-kasyno", "pojedynkownia"]
 global favMaxItems := 10
 global favItems := LoadFavoriteCommands()
-
 
 LoadFavoriteCommands() {
     global favMaxItems, favChannels
@@ -611,15 +1295,14 @@ LoadFavoriteCommands() {
         }
     }
 
-    ; Przykładowy wpis na start, gdy w INI nie ma jeszcze żadnego zapisanego przycisku
     if (items.Length = 0) {
         items.Push({ label: "hourly", cmd: "s.hourly", channel: favChannels[4] })
         items.Push({ label: "daily", cmd: "s.daily", channel: favChannels[4] })
         items.Push({ label: "karta+", cmd: "s.karta+", channel: favChannels[1] })
         items.Push({ label: "rynek (dodaj WID karty)", cmd: "s.rynek ", channel: favChannels[2] })
         items.Push({ label: "pojedynek", cmd: "s.duel", channel: favChannels[5] })
-		items.Push({ label: "druty", cmd: "s.druciarstwo 8", channel: favChannels[3] })
-		items.Push({ label: "przykład xyz", cmd: "s.tag empty kosz", channel: favChannels[3] })
+        items.Push({ label: "druty", cmd: "s.druciarstwo 8", channel: favChannels[3] })
+        items.Push({ label: "przykład xyz", cmd: "s.tag empty kosz", channel: favChannels[3] })
     }
     return items
 }
@@ -660,6 +1343,7 @@ FindChannelIndex(choices, channelName) {
 
 ShowFavItemEditor(slotIndex := 0) {
     global launcherGui, favItems, favChannels, favMaxItems
+    theme := GetTheme()
 
     isEdit := (slotIndex >= 1 && slotIndex <= favItems.Length)
     if (!isEdit && favItems.Length >= favMaxItems) {
@@ -682,17 +1366,19 @@ ShowFavItemEditor(slotIndex := 0) {
 
     editGui.Add("Text", "xm ym w95", "Etykieta:")
     edtLabel := editGui.Add("Edit", "x+8 yp-3 w230", curLabel)
-    DllCall("User32\SendMessageW", "Ptr", edtLabel.Hwnd, "UInt", 0x1501, "Ptr", 1, "Str", "np. Wyprawa")
+    SetEditPlaceholder(edtLabel, "np. Wyprawa")
 
     editGui.Add("Text", "xm y+14 w95", "Komenda:")
     edtCmd := editGui.Add("Edit", "x+8 yp-3 w230", curCmd)
-    DllCall("User32\SendMessageW", "Ptr", edtCmd.Hwnd, "UInt", 0x1501, "Ptr", 1, "Str", "np. s.komenda")
+	SetEditPlaceholder(edtCmd, "np. s.misje t")
 
     editGui.Add("Text", "xm y+14 w95", "Gdzie wysłać:")
     ddlChannel := editGui.Add("DropDownList", "x+8 yp-3 w230 Choose" selectedIdx, favChannels)
 
     btnSave := editGui.Add("Button", "xm y+18 w155 h32 +Default", "Zapisz")
     btnCancel := editGui.Add("Button", "x+23 yp w155 h32", "Anuluj")
+
+    ApplyThemeToGui(editGui, theme)
 
     btnSave.OnEvent("Click", OnSaveFavItem)
     btnCancel.OnEvent("Click", (*) => editGui.Destroy())
@@ -702,8 +1388,8 @@ ShowFavItemEditor(slotIndex := 0) {
     edtLabel.Focus()
 
     OnSaveFavItem(*) {
-        newLabel := Trim(edtLabel.Value)
-        newCmd := Trim(edtCmd.Value)
+        newLabel := Trim(GetRealEditValue(edtLabel))
+		newCmd := Trim(GetRealEditValue(edtCmd))
         newCh := SanitizeChannelName(ddlChannel.Text)
 
         if (newCmd = "") {
@@ -802,6 +1488,8 @@ ClearHoverTooltip() {
     ToolTip()
 }
 
+OnMessage(0x0020, OnGuiMouseHover)
+
 OnGuiMouseHover(wParam, lParam, msg, hwnd) {
     global controlTooltips, lastHoveredControlHwnd, launcher, wypRows
 
@@ -809,7 +1497,6 @@ OnGuiMouseHover(wParam, lParam, msg, hwnd) {
 
     static handCursor := DllCall("LoadCursor", "Ptr", 0, "Ptr", 32649, "Ptr")
 
-    ; Sprawdź czy najechaliśmy na klikalny WID lub Nazwę w tabeli wypraw
     if IsObject(wypRows) {
         for _, row in wypRows {
             if (row.widUrl != "" && ctrlHwnd = row.wid.Hwnd) {
@@ -854,8 +1541,256 @@ OnGuiMouseHover(wParam, lParam, msg, hwnd) {
     }
 }
 
-OnMessage(0x0020, OnGuiMouseHover)
+OnMessage(0x0134, OnCtlColorListBox) ; WM_CTLCOLORLISTBOX
 
+OnCtlColorListBox(wParam, lParam, msg, hwnd) {
+    static hBrushDark := 0
+    static lastBgHex := ""
+
+    theme := GetTheme()
+    if !theme.isDark
+        return ; W motywie jasnym pozwól Windowsowi rysować standardowo
+
+    ; Konwersja koloru hex (RRGGBB) na COLORREF (0x00BBGGRR)
+    bgHex := theme.inputBg
+    r := Integer("0x" SubStr(bgHex, 1, 2))
+    g := Integer("0x" SubStr(bgHex, 3, 2))
+    b := Integer("0x" SubStr(bgHex, 5, 2))
+    bgBgr := (b << 16) | (g << 8) | r
+
+    txtHex := theme.text
+    tr := Integer("0x" SubStr(txtHex, 1, 2))
+    tg := Integer("0x" SubStr(txtHex, 3, 2))
+    tb := Integer("0x" SubStr(txtHex, 5, 2))
+    txtBgr := (tb << 16) | (tg << 8) | tr
+
+    if (!hBrushDark || lastBgHex != bgHex) {
+        if hBrushDark
+            DllCall("gdi32\DeleteObject", "Ptr", hBrushDark)
+        hBrushDark := DllCall("gdi32\CreateSolidBrush", "UInt", bgBgr, "Ptr")
+        lastBgHex := bgHex
+    }
+
+    DllCall("gdi32\SetTextColor", "Ptr", wParam, "UInt", txtBgr)
+    DllCall("gdi32\SetBkColor", "Ptr", wParam, "UInt", bgBgr)
+    return hBrushDark
+}
+
+OnMessage(0x004E, OnButtonCustomDraw) ; WM_NOTIFY (NM_CUSTOMDRAW = -12)
+
+OnButtonCustomDraw(wParam, lParam, msg, hwnd) {
+    try {
+        if !lParam
+            return
+
+        code := NumGet(lParam, A_PtrSize * 2, "Int")
+        if (code != -12) ; NM_CUSTOMDRAW
+            return
+
+        ctrlHwnd := NumGet(lParam, 0, "Ptr")
+        if (!ctrlHwnd || !DllCall("IsWindow", "Ptr", ctrlHwnd))
+            return
+
+        classBuf := Buffer(64, 0)
+        DllCall("user32\GetClassNameW", "Ptr", ctrlHwnd, "Ptr", classBuf.Ptr, "Int", 32)
+        if (StrGet(classBuf, "UTF-16") != "Button")
+            return
+
+        style := DllCall("user32\GetWindowLongW", "Ptr", ctrlHwnd, "Int", -16, "UInt")
+        btnType := style & 0xF
+        if (btnType != 0 && btnType != 1)
+            return
+
+        theme := GetTheme()
+        if !theme.isDark
+            return
+
+        drawStage := NumGet(lParam, A_PtrSize * 3, "UInt")
+        if (drawStage = 1) { ; CDDS_PREPAINT
+            hdc := NumGet(lParam, A_PtrSize * 4, "Ptr")
+            rc := lParam + A_PtrSize * 5
+            left := NumGet(rc, 0, "Int")
+            top := NumGet(rc, 4, "Int")
+            right := NumGet(rc, 8, "Int")
+            bottom := NumGet(rc, 12, "Int")
+            itemState := NumGet(lParam, A_PtrSize * 5 + 16 + A_PtrSize, "UInt")
+
+            isDisabled := (itemState & 0x04)
+            isSelected := (itemState & 0x01)
+            isHot      := (itemState & 0x40)
+
+            bgHex := isSelected ? theme.btnBorder : (isHot ? theme.btnHoverBg : theme.btnBg)
+            txtHex := isDisabled ? theme.mutedText : theme.text
+            brdHex := isHot ? theme.linkText : theme.btnBorder
+
+            bgBgr  := HexToBgrColor(bgHex)
+            txtBgr := HexToBgrColor(txtHex)
+            brdBgr := HexToBgrColor(brdHex)
+
+            ; Wypełnienie tła pod zaokrąglonymi rogami kolorem rodzica (żeby nie było białych pikseli w narożnikach)
+            parentBgBgr := HexToBgrColor(theme.bg)
+            hParentBrush := DllCall("gdi32\CreateSolidBrush", "UInt", parentBgBgr, "Ptr")
+            DllCall("user32\FillRect", "Ptr", hdc, "Ptr", rc, "Ptr", hParentBrush)
+            DllCall("gdi32\DeleteObject", "Ptr", hParentBrush)
+
+            hBrush := DllCall("gdi32\CreateSolidBrush", "UInt", bgBgr, "Ptr")
+            hPen   := DllCall("gdi32\CreatePen", "Int", 0, "Int", 1, "UInt", brdBgr, "Ptr")
+            oldBrush := DllCall("gdi32\SelectObject", "Ptr", hdc, "Ptr", hBrush, "Ptr")
+            oldPen   := DllCall("gdi32\SelectObject", "Ptr", hdc, "Ptr", hPen, "Ptr")
+
+            DllCall("gdi32\RoundRect", "Ptr", hdc, "Int", left, "Int", top, "Int", right, "Int", bottom, "Int", 6, "Int", 6)
+
+            DllCall("gdi32\SelectObject", "Ptr", hdc, "Ptr", oldBrush)
+            DllCall("gdi32\SelectObject", "Ptr", hdc, "Ptr", oldPen)
+            DllCall("gdi32\DeleteObject", "Ptr", hBrush)
+            DllCall("gdi32\DeleteObject", "Ptr", hPen)
+
+            hFont := SendMessage(0x0031, 0, 0, ctrlHwnd)
+            oldFont := hFont ? DllCall("gdi32\SelectObject", "Ptr", hdc, "Ptr", hFont, "Ptr") : 0
+
+            DllCall("gdi32\SetBkMode", "Ptr", hdc, "Int", 1)
+            DllCall("gdi32\SetTextColor", "Ptr", hdc, "UInt", txtBgr)
+
+            txtLen := DllCall("user32\GetWindowTextLengthW", "Ptr", ctrlHwnd, "Int")
+            if (txtLen > 0) {
+                txtBuf := Buffer((txtLen + 1) * 2, 0)
+                DllCall("user32\GetWindowTextW", "Ptr", ctrlHwnd, "Ptr", txtBuf.Ptr, "Int", txtLen + 1)
+                DllCall("user32\DrawTextW", "Ptr", hdc, "Ptr", txtBuf.Ptr, "Int", -1, "Ptr", rc, "UInt", 0x25)
+            }
+
+            if oldFont
+                DllCall("gdi32\SelectObject", "Ptr", hdc, "Ptr", oldFont)
+
+            return 0x04 ; CDRF_SKIPDEFAULT (całkowicie zastępuje rysowanie systemowe)
+        }
+    } catch {
+        return
+    }
+}
+
+HexToBgrColor(hexStr) {
+    r := Integer("0x" SubStr(hexStr, 1, 2))
+    g := Integer("0x" SubStr(hexStr, 3, 2))
+    b := Integer("0x" SubStr(hexStr, 5, 2))
+    return (b << 16) | (g << 8) | r
+}
+
+
+; =====================================================================
+; ODŚWIEŻANIE MOTYWU WE WSZYSTKICH OTWARTYCH / UTWORZONYCH OKNACH
+; =====================================================================
+
+RefreshAllWindowsTheme() {
+    global launcherGui, sssGui, resGui, figGui, wypGui, launcher, wyp, wypRows, fig, RawInventoryText
+
+    theme := GetTheme()
+	SetAppThemeMode(theme.isDark)
+
+    for guiObj in [launcherGui, sssGui, resGui, figGui, wypGui] {
+        if IsObject(guiObj)
+            ApplyThemeToGui(guiObj, theme)
+    }
+
+    ; Launcher: tło kafelków statystyk, liczby w kafelkach, watermark, panel ulubionych
+    if IsObject(launcher) {
+        if launcher.Has("statInnerControls") {
+            for _, bgCtrl in launcher["statInnerControls"] {
+                bgCtrl.Opt("Background" theme.panelBg)
+                bgCtrl.Redraw()
+            }
+        }
+        if launcher.Has("statValueControls") {
+            for _, valCtrl in launcher["statValueControls"] {
+                valCtrl.SetFont("c" theme.text)
+                valCtrl.Redraw()
+            }
+        }
+        if launcher.Has("versionWatermark") {
+            launcher["versionWatermark"].SetFont("c" theme.watermark)
+            launcher["versionWatermark"].Redraw()
+        }
+        if launcher.Has("favPanelBg") {
+            launcher["favPanelBg"].Opt("Background" theme.panelBg)
+            launcher["favPanelBg"].Redraw()
+        }
+        if launcher.Has("favModeStatus") {
+            launcher["favModeStatus"].SetFont("c" theme.mutedText)
+            launcher["favModeStatus"].Redraw()
+        }
+    }
+
+    ; Kalkulator figurki: kolor podpowiedzi oraz placeholder/tekst w polu ekwipunku
+    if IsObject(fig) {
+        if fig.Has("hintText") {
+            fig["hintText"].SetFont("c" theme.mutedText)
+            fig["hintText"].Redraw()
+        }
+        SyncFigInventoryEditor(RawInventoryText)
+    }
+
+    ; Wyprawy: nagłówek tabeli i wiersze
+    if IsObject(wyp) {
+        if wyp.Has("statusText") {
+            wyp["statusText"].SetFont("c" theme.text)
+            wyp["statusText"].Redraw()
+        }
+        if wyp.Has("tblHeaderBg") {
+            wyp["tblHeaderBg"].Opt("Background" theme.tblHeaderBg)
+            wyp["tblHeaderBg"].Redraw()
+        }
+        if wyp.Has("tblHeaderLine") {
+            wyp["tblHeaderLine"].Opt("Background" theme.tblHeaderBorder)
+            wyp["tblHeaderLine"].Redraw()
+        }
+        if wyp.Has("tblHeaderLabels") {
+            for _, lbl in wyp["tblHeaderLabels"] {
+                lbl.SetFont("c" theme.tblHeaderText)
+                lbl.Redraw()
+            }
+        }
+    }
+
+    if IsObject(wypRows) && wypRows.Length > 0 {
+        Loop wypRows.Length {
+            idx := A_Index
+            row := wypRows[idx]
+            row.defaultBg := (Mod(idx, 2) = 1) ? theme.tblRowOdd : theme.tblRowEven
+            if (row.cmd = "") {
+                row.bg.Opt("Background" row.defaultBg)
+                row.wid.Opt("c" theme.tblEmptyText)
+                row.bg.Redraw()
+                row.wid.Redraw()
+            } else {
+                isReady := (row.rem.Text = "GOTOWA")
+                if isReady {
+                    row.bg.Opt("Background" theme.tblReadyBg)
+                    row.wid.Opt("c" theme.tblReadyText)
+                    row.name.Opt("c" theme.tblReadyName)
+                    row.type.Opt("c" theme.tblReadyText)
+                    row.dur.Opt("c" theme.tblReadyText)
+                    row.rem.Opt("c" theme.tblReadyText)
+                    row.end.Opt("c" theme.tblReadyText)
+                } else {
+                    row.bg.Opt("Background" row.defaultBg)
+                    row.wid.Opt("c" theme.text)
+                    row.name.Opt("c" theme.linkText)
+                    row.type.Opt("c" theme.mutedText)
+                    row.dur.Opt("c" theme.mutedText)
+                    row.rem.Opt("c" theme.text)
+                    row.end.Opt("c" theme.mutedText)
+                }
+                row.bg.Redraw()
+                row.wid.Redraw()
+                row.name.Redraw()
+                row.type.Redraw()
+                row.dur.Redraw()
+                row.rem.Redraw()
+                row.end.Redraw()
+            }
+        }
+    }
+	RefreshAllPlaceholders()
+}
 
 ; =====================================================================
 ; POMOCNIKI PROFILU (/api/profile/{id}) I AVATARA W PODFOLDERZE TEMP
@@ -1024,15 +1959,7 @@ NormalizeHexColor(hexStr, fallback := "#9B30FF") {
 }
 
 ResolveAvatarUserId() {
-    global wyp
-    rawInput := ""
-    try {
-        if IsObject(wyp) && wyp.Has("urlInput")
-            rawInput := Trim(wyp["urlInput"].Value)
-    }
-    if (rawInput = "")
-        rawInput := ReadExpProfileUrl()
-
+    rawInput := ReadExpProfileUrl()
     userId := ExtractExpeditionUserId(rawInput)
     if (userId != "")
         return userId
@@ -1168,14 +2095,14 @@ ApplyLauncherHeaderAndStatsToUi() {
     effectiveColor := NormalizeHexColor(profileColorHex, defaultAvatarBorderHex)
 
     if launcher.Has("avatarPic") {
-		avatarId := ResolveAvatarUserId()
-		cached := EnsureCircularAvatarCache(profileAvatarUrl, effectiveColor, 56, 3, avatarId)
-		if (cached != "" && cached != profileAvatarCachedPath) {
-			profileAvatarCachedPath := cached
-			try launcher["avatarPic"].Value := ""
-			try launcher["avatarPic"].Value := cached
-		}
-	}
+        avatarId := ResolveAvatarUserId()
+        cached := EnsureCircularAvatarCache(profileAvatarUrl, effectiveColor, 56, 3, avatarId)
+        if (cached != "" && cached != profileAvatarCachedPath) {
+            profileAvatarCachedPath := cached
+            try launcher["avatarPic"].Value := ""
+            try launcher["avatarPic"].Value := cached
+        }
+    }
 
     if launcher.Has("statValueControls") {
         for _, key in ["KARMA", "AC", "TC", "CT", "PC", "SC"] {
@@ -1238,23 +2165,19 @@ ApplyProfileData(data) {
     }
 }
 
-RefreshLauncherProfileAndStats(forceAvatarRebuild := false) {
+RefreshLauncherProfileAndStats(forceAvatarRebuild := false, showToast := false) {
     global launcherStatsRefreshing, profileUsername, profileAvatarUrl, profileColorHex
-    global profileAvatarCachedPath, profileStats, defaultAvatarBorderHex, profileUrl
+    global profileAvatarCachedPath, profileStats, defaultAvatarBorderHex, profileUrl, launcher
 
     if launcherStatsRefreshing
         return
     launcherStatsRefreshing := true
 
+    if IsObject(launcher) && launcher.Has("refreshStatsBtn")
+        launcher["refreshStatsBtn"].Enabled := false
+
     try {
-        rawProfileInput := ""
-        try {
-            global wyp
-            if IsObject(wyp) && wyp.Has("urlInput") && Trim(wyp["urlInput"].Value) != ""
-                rawProfileInput := Trim(wyp["urlInput"].Value)
-        }
-        if (rawProfileInput = "")
-            rawProfileInput := ReadExpProfileUrl()
+        rawProfileInput := ReadExpProfileUrl()
 
         apiUrl := BuildProfileApiUrl(rawProfileInput)
         if (apiUrl != "") {
@@ -1263,8 +2186,15 @@ RefreshLauncherProfileAndStats(forceAvatarRebuild := false) {
                 profileData := ParseProfileData(profJson)
                 ApplyProfileData(profileData)
                 SaveProfileDataToIni(profileData)
+                if showToast {
+                    ToolTip("Odświeżono dane profilu i portfela")
+                    SetTimer(() => ToolTip(), -1500)
+                }
             } catch {
-                ; Przy błędzie API zachowujemy ostatnie poprawne dane.
+                if showToast {
+                    ToolTip("Nie udało się połączyć z API profilu")
+                    SetTimer(() => ToolTip(), -1800)
+                }
             }
         }
 
@@ -1290,6 +2220,8 @@ RefreshLauncherProfileAndStats(forceAvatarRebuild := false) {
         ApplyLauncherHeaderAndStatsToUi()
     } finally {
         launcherStatsRefreshing := false
+        if IsObject(launcher) && launcher.Has("refreshStatsBtn")
+            launcher["refreshStatsBtn"].Enabled := true
     }
 }
 
@@ -1304,10 +2236,13 @@ InitFavoriteButtonPool() {
     startY := drawerY + 44
     btnH := 28
     btnGap := 6
-    delW := 26
-    delGap := 6
-    mainBtnW := Max(80, favInnerW - delW - delGap)
-    delBtnX := favInnerX + mainBtnW + delGap
+    delW := 24
+    moveW := 22
+    delGap := 4
+    mainBtnW := Max(80, favInnerW - (moveW * 2 + delW + delGap * 3))
+    upBtnX := favInnerX + mainBtnW + delGap
+    downBtnX := upBtnX + moveW + delGap
+    delBtnX := downBtnX + moveW + delGap
 
     Loop favMaxItems {
         idx := A_Index
@@ -1321,6 +2256,21 @@ InitFavoriteButtonPool() {
         )
         btn.OnEvent("Click", OnFavoriteSlotClick.Bind(idx))
 
+        launcherGui.SetFont("s8.5 Bold", "Segoe UI")
+        upBtn := launcherGui.Add(
+            "Button",
+            "x" upBtnX " y" yPos " w" moveW " h" btnH " Hidden",
+            "▲"
+        )
+        upBtn.OnEvent("Click", OnMoveFavoriteSlotClick.Bind(idx, -1))
+
+        downBtn := launcherGui.Add(
+            "Button",
+            "x" downBtnX " y" yPos " w" moveW " h" btnH " Hidden",
+            "▼"
+        )
+        downBtn.OnEvent("Click", OnMoveFavoriteSlotClick.Bind(idx, 1))
+
         launcherGui.SetFont("s10 Bold", "Segoe UI")
         delBtn := launcherGui.Add(
             "Button",
@@ -1329,7 +2279,7 @@ InitFavoriteButtonPool() {
         )
         delBtn.OnEvent("Click", OnDeleteFavoriteSlotClick.Bind(idx))
 
-        favBtnControls.Push({ btn: btn, delBtn: delBtn })
+        favBtnControls.Push({ btn: btn, upBtn: upBtn, downBtn: downBtn, delBtn: delBtn })
     }
     launcherGui.SetFont("s10 Norm", "Segoe UI")
 }
@@ -1341,23 +2291,31 @@ RenderFavoriteButtons() {
     if (!IsObject(favBtnControls) || favBtnControls.Length = 0)
         InitFavoriteButtonPool()
 
+    theme := GetTheme()
     startY := drawerY + 44
     btnH := 28
     btnGap := 6
-    delW := 26
-    delGap := 6
+    delW := 24
+    moveW := 22
+    delGap := 4
 
     showDrawer := launcherExpanded ? true : false
-    showDel := (showDrawer && favEditMode)
+    showEditCtrls := (showDrawer && favEditMode)
 
     maxRowRight := drawerX + drawerW - 10
-    mainBtnW := favEditMode ? (favInnerW - delW - delGap) : favInnerW
+    editControlsTotalW := moveW * 2 + delW + delGap * 3
+    mainBtnW := favEditMode ? (favInnerW - editControlsTotalW) : favInnerW
     if (mainBtnW < 80)
         mainBtnW := 80
-    delBtnX := favInnerX + mainBtnW + delGap
+    upBtnX := favInnerX + mainBtnW + delGap
+    downBtnX := upBtnX + moveW + delGap
+    delBtnX := downBtnX + moveW + delGap
+
     if (delBtnX + delW > maxRowRight) {
         delBtnX := maxRowRight - delW
-        mainBtnW := Max(60, delBtnX - delGap - favInnerX)
+        downBtnX := delBtnX - delGap - moveW
+        upBtnX := downBtnX - delGap - moveW
+        mainBtnW := Max(60, upBtnX - delGap - favInnerX)
     }
 
     for idx, row in favBtnControls {
@@ -1374,31 +2332,63 @@ RenderFavoriteButtons() {
             row.btn.Visible := showDrawer
             RegisterControlTooltip(row.btn, item.cmd "  →  #" chClean)
 
+            row.upBtn.Move(upBtnX, yPos, moveW, btnH)
+            row.upBtn.Visible := showEditCtrls
+            row.upBtn.Enabled := (idx > 1)
+            RegisterControlTooltip(row.upBtn, "Przesuń wyżej: " item.label)
+
+            row.downBtn.Move(downBtnX, yPos, moveW, btnH)
+            row.downBtn.Visible := showEditCtrls
+            row.downBtn.Enabled := (idx < favItems.Length)
+            RegisterControlTooltip(row.downBtn, "Przesuń niżej: " item.label)
+
             row.delBtn.Move(delBtnX, yPos, delW, btnH)
-            row.delBtn.Visible := showDel
+            row.delBtn.Visible := showEditCtrls
             RegisterControlTooltip(row.delBtn, "Usuń przycisk: " item.label)
         } else {
             row.btn.Visible := false
+            row.upBtn.Visible := false
+            row.downBtn.Visible := false
             row.delBtn.Visible := false
-            if controlTooltips.Has(row.btn.Hwnd)
-                controlTooltips.Delete(row.btn.Hwnd)
-            if controlTooltips.Has(row.delBtn.Hwnd)
-                controlTooltips.Delete(row.delBtn.Hwnd)
+            for _, ctrlObj in [row.btn, row.upBtn, row.downBtn, row.delBtn] {
+                if controlTooltips.Has(ctrlObj.Hwnd)
+                    controlTooltips.Delete(ctrlObj.Hwnd)
+            }
         }
     }
 
     contentBottomY := startY + Max(1, favItems.Length) * (btnH + btnGap) + 26
     if launcher.Has("favPanelBg") {
+        launcher["favPanelBg"].Opt("Background" theme.panelBg)
         launcher["favPanelBg"].Move(drawerX, drawerY, drawerW, Max(drawerH, contentBottomY - drawerY))
     }
 
     statusY := startY + Max(1, favItems.Length) * (btnH + btnGap) + 4
     if launcher.Has("favModeStatus") {
+        launcher["favModeStatus"].SetFont("c" theme.mutedText)
         launcher["favModeStatus"].Move(favInnerX, statusY, favInnerW, 20)
     }
 
     if IsObject(launcherGui) {
         try DllCall("RedrawWindow", "Ptr", launcherGui.Hwnd, "Ptr", 0, "Ptr", 0, "UInt", 0x0085)
+    }
+}
+
+OnMoveFavoriteSlotClick(slotIndex, delta, *) {
+    global favItems, favEditMode, launcher
+    targetIdx := slotIndex + delta
+    if (slotIndex < 1 || slotIndex > favItems.Length || targetIdx < 1 || targetIdx > favItems.Length)
+        return
+
+    tmp := favItems[slotIndex]
+    favItems[slotIndex] := favItems[targetIdx]
+    favItems[targetIdx] := tmp
+
+    SaveFavoriteCommands()
+    RenderFavoriteButtons()
+
+    if favEditMode && launcher.Has("favModeStatus") {
+        launcher["favModeStatus"].Text := "Zmieniono kolejność: " tmp.label
     }
 }
 
@@ -1491,6 +2481,8 @@ SetFavoriteControlsState(enabled) {
         for _, row in favBtnControls {
             if IsObject(row) {
                 row.btn.Enabled := enabled
+                row.upBtn.Enabled := enabled
+                row.downBtn.Enabled := enabled
                 row.delBtn.Enabled := enabled
             }
         }
@@ -1573,7 +2565,7 @@ ToggleFavEditMode(*) {
     if launcher.Has("favEditBtn")
         launcher["favEditBtn"].Text := favEditMode ? "✓" : "✎"
     if launcher.Has("favModeStatus")
-        launcher["favModeStatus"].Text := favEditMode ? "Tryb edycji: kliknij przycisk lub [-]" : ""
+        launcher["favModeStatus"].Text := favEditMode ? "Edycja: kliknij przycisk, ▲/▼ lub [-]" : ""
 
     RenderFavoriteButtons()
 
@@ -1590,7 +2582,7 @@ ToggleFavEditMode(*) {
 ; --- 1. OKNO GŁÓWNE (LAUNCHER) ---
 global launcherGui := ""
 global drawerGap := 16
-global drawerW := 280
+global drawerW := 296
 global drawerX := 18 + 376 + drawerGap
 global drawerY := 16
 global drawerH := 360
@@ -1604,6 +2596,8 @@ InitLauncherGui() {
     global profileUsername, profileStats, WERSJA, launcherExpanded, favDrawerPinned, iconPath
     global drawerGap, drawerW, drawerX, drawerY, drawerH, favInnerX, favInnerW
 
+    theme := GetTheme()
+
     launcherGui := Gui(, "Sanakan Bot - Wybór trybu")
     launcherGui.SetFont("s10", "Segoe UI")
     launcherGui.MarginX := 18
@@ -1611,7 +2605,8 @@ InitLauncherGui() {
 
     panelW := 376
     avatarSize := 56
-    headerTextW := panelW - avatarSize - 10
+    refreshBtnSize := 26
+    headerTextW := panelW - avatarSize - refreshBtnSize - 16
 
     borderPx := 5
     btnW := 260
@@ -1645,13 +2640,23 @@ InitLauncherGui() {
         initialNickDisplay
     )
 
+    ; Przycisk szybkiego odświeżania statystyk z API (↻)
+    launcherGui.SetFont("s10 Bold", "Segoe UI")
+    launcher["refreshStatsBtn"] := launcherGui.Add(
+        "Button",
+        "x" (18 + panelW - refreshBtnSize) " y" (avY + 4) " w" refreshBtnSize " h" refreshBtnSize,
+        "↻"
+    )
+    RegisterControlTooltip(launcher["refreshStatsBtn"], "Odśwież statystyki i portfel z profilu API")
+    launcher["refreshStatsBtn"].OnEvent("Click", (*) => RefreshLauncherProfileAndStats(true, true))
+
     ; --- 6 prostokątów w 2 rzędach (2 x 3) wyrównanych do szerokości przycisków (260 px) ---
     statCols := 3
     statRows := 2
     statGapX := 5
     statGapY := 5
-    statW := (btnW - statGapX * (statCols - 1)) // statCols ; (260 - 10) // 3 = 83 px
-    actualStatsW := statCols * statW + (statCols - 1) * statGapX ; 259 px
+    statW := (btnW - statGapX * (statCols - 1)) // statCols
+    actualStatsW := statCols * statW + (statCols - 1) * statGapX
     statsBlockX := btnCenterX + (btnW - actualStatsW) // 2
     statH := 38
     statStartY := avY + avatarSize + 12
@@ -1666,14 +2671,15 @@ InitLauncherGui() {
         "SC", "Portfel: SC"
     )
     launcher["statValueControls"] := Map()
+    launcher["statInnerControls"] := []
 
     statColors := Map(
-        "KARMA", ["444444", "444444"],
-        "SC", ["D6A900", "B8860B"],
-        "TC", ["9B59B6", "8E44AD"],
-        "AC", ["2EAD58", "218838"],
-        "CT", ["E74C3C", "C0392B"],
-        "PC", ["29A9D6", "168AAD"]
+        "KARMA", ["666A73", "8A8F99"],
+        "SC", ["D6A900", "E0B400"],
+        "TC", ["9B59B6", "B07CC6"],
+        "AC", ["2EAD58", "3BC468"],
+        "CT", ["E74C3C", "F06454"],
+        "PC", ["29A9D6", "3CC0EE"]
     )
 
     for idx, key in statKeys {
@@ -1686,39 +2692,40 @@ InitLauncherGui() {
         borderColor := colors[1]
         headerColor := colors[2]
 
-        launcherGui.Add(
+        MarkCustomThemed(launcherGui.Add(
             "Text",
             "x" boxX " y" boxY
             " w" statW " h" statH
             " Background" borderColor,
             ""
-        )
+        ))
 
-        launcherGui.Add(
+        innerBgCtrl := MarkCustomThemed(launcherGui.Add(
             "Text",
             "x" (boxX + 2) " y" (boxY + 2)
             " w" (statW - 4) " h" (statH - 4)
-            " BackgroundF7F9FB",
+            " Background" theme.panelBg,
             ""
-        )
+        ))
+        launcher["statInnerControls"].Push(innerBgCtrl)
 
         launcherGui.SetFont("s7.5 Bold", "Segoe UI")
-        lblCtrl := launcherGui.Add(
+        lblCtrl := MarkCustomThemed(launcherGui.Add(
             "Text",
             "x" (boxX + 2) " y" (boxY + 3)
             " w" (statW - 4) " h13 Center BackgroundTrans c" headerColor,
             key
-        )
+        ))
         RegisterControlTooltip(lblCtrl, statTooltips[key])
 
         launcherGui.SetFont("s8.5 Bold", "Segoe UI")
         valStr := profileStats.Has(key) ? profileStats[key] : "—"
-        valCtrl := launcherGui.Add(
+        valCtrl := MarkCustomThemed(launcherGui.Add(
             "Text",
             "x" (boxX + 2) " y" (boxY + 16)
-            " w" (statW - 4) " h18 Center BackgroundTrans c1E1E1E",
+            " w" (statW - 4) " h18 Center BackgroundTrans c" theme.text,
             valStr
-        )
+        ))
 
         RegisterControlTooltip(valCtrl, statTooltips[key])
         launcher["statValueControls"][key] := valCtrl
@@ -1778,11 +2785,11 @@ InitLauncherGui() {
     expandBtnY := wypY + wypH + 10
 
     launcherGui.SetFont("s8 Norm", "Segoe UI")
-    launcher["versionWatermark"] := launcherGui.Add(
+    launcher["versionWatermark"] := MarkCustomThemed(launcherGui.Add(
         "Text",
-        "xm y" (expandBtnY + 5) " w120 h18 cB0B5BC BackgroundTrans",
+        "xm y" (expandBtnY + 5) " w120 h18 c" theme.watermark " BackgroundTrans",
         "v" WERSJA
-    )
+    ))
     launcherGui.SetFont("s10 Norm", "Segoe UI")
 
     ; --- Strzałka >> w prawym dolnym rogu głównego okna ---
@@ -1796,18 +2803,18 @@ InitLauncherGui() {
 
     ; --- Panel rozwijany po prawej stronie z przyciskami pineski, edycji i + ---
     drawerGap := 16
-    drawerW := 280
+    drawerW := 296
     drawerX := 18 + panelW + drawerGap
     drawerY := 16
     drawerH := (expandBtnY + expandBtnH) - drawerY
     favInnerX := drawerX + 12
     favInnerW := drawerW - 24
 
-    launcher["favPanelBg"] := launcherGui.Add(
+    launcher["favPanelBg"] := MarkCustomThemed(launcherGui.Add(
         "Text",
-        "x" drawerX " y" drawerY " w" drawerW " h" drawerH " BackgroundF7F9FB Hidden",
+        "x" drawerX " y" drawerY " w" drawerW " h" drawerH " Background" theme.panelBg " Hidden",
         ""
-    )
+    ))
 
     miniBtnW := 26
     miniBtnH := 24
@@ -1843,7 +2850,7 @@ InitLauncherGui() {
         "x" editBtnX " y" (drawerY + 10) " w" miniBtnW " h" miniBtnH " Hidden",
         "✎"
     )
-    RegisterControlTooltip(launcher["favEditBtn"], "Edytuj przyciski")
+    RegisterControlTooltip(launcher["favEditBtn"], "Edytuj przyciski (kolejność, treść, usuwanie)")
     launcher["favEditBtn"].OnEvent("Click", ToggleFavEditMode)
 
     launcher["favAddBtn"] := launcherGui.Add(
@@ -1855,14 +2862,15 @@ InitLauncherGui() {
     launcher["favAddBtn"].OnEvent("Click", OnFavAddClick)
 
     launcherGui.SetFont("s8.5 Norm", "Segoe UI")
-    launcher["favModeStatus"] := launcherGui.Add(
+    launcher["favModeStatus"] := MarkCustomThemed(launcherGui.Add(
         "Text",
-        "x" favInnerX " y" (drawerY + 80) " w" favInnerW " h20 c555555 BackgroundTrans Hidden",
+        "x" favInnerX " y" (drawerY + 80) " w" favInnerW " h20 c" theme.mutedText " BackgroundTrans Hidden",
         ""
-    )
+    ))
     RenderFavoriteButtons()
     launcherGui.SetFont("s10 Norm", "Segoe UI")
 
+    ApplyThemeToGui(launcherGui, theme)
     launcherGui.OnEvent("Close", (*) => ExitApp())
     ApplyWindowIcon(launcherGui, iconPath)
 }
@@ -1886,7 +2894,7 @@ rowTopY := 16
 
 sssGui.Add("Text", "xm y" (rowTopY + 3), "WID karty:")
 sss["widInput"] := sssGui.Add("Edit", "x+6 y" rowTopY " w92", "")
-DllCall("User32\SendMessageW", "Ptr", sss["widInput"].Hwnd, "UInt", 0x1501, "Ptr", 1, "Str", "np. 2109691")
+SetEditPlaceholder(sss["widInput"], "np. 2109691")
 
 sssGui.Add("Text", "x+10 y" (rowTopY + 3), "Ranga karty:")
 sss["rankList"] := sssGui.Add("DropDownList", "x+6 y" (rowTopY - 1) " w48 Choose1", ["E", "D", "C", "B", "A", "S"])
@@ -1932,6 +2940,7 @@ sss["startBtn"] := sssGui.Add("Button", "xm y+20 w" halfBtnW " h30 Default", "Ur
 sss["stopBtn"] := sssGui.Add("Button", "x+" halfGap " yp w" halfBtnW " h30 Disabled", "Zatrzymaj")
 sss["backBtn"] := sssGui.Add("Button", "xm y+10 w" contentW " h28", "← Powrót do menu głównego")
 
+ApplyThemeToGui(sssGui)
 sss["startBtn"].OnEvent("Click", StartSSSMacro)
 sss["stopBtn"].OnEvent("Click", StopCurrentMacro)
 sss["backBtn"].OnEvent("Click", (*) => SwitchWindow("LAUNCHER"))
@@ -1949,7 +2958,7 @@ lblWid := resGui.Add("Text", "xm y" (resRowY + 3), "WID karty:")
 lblWid.GetPos(&resLeftX)
 
 res["widInput"] := resGui.Add("Edit", "x+6 y" resRowY " w88", "")
-DllCall("User32\SendMessageW", "Ptr", res["widInput"].Hwnd, "UInt", 0x1501, "Ptr", 0, "Str", "np. 2357574")
+SetEditPlaceholder(res["widInput"], "np. 2357574")
 
 resGui.Add("Text", "x+12 y" (resRowY + 3), "Powtórzeń:")
 res["repInput"] := resGui.Add("Edit", "x+6 y" resRowY " w45 Number", "3")
@@ -1970,6 +2979,7 @@ res["startBtn"] := resGui.Add("Button", "xm y+20 w" resHalfBtnW " h30 Default", 
 res["stopBtn"] := resGui.Add("Button", "x+" resHalfGap " yp w" resHalfBtnW " h30 Disabled", "Zatrzymaj")
 res["backBtn"] := resGui.Add("Button", "xm y+10 w" resContentW " h28", "← Powrót do menu głównego")
 
+ApplyThemeToGui(resGui)
 res["startBtn"].OnEvent("Click", StartRestarterMacro)
 res["stopBtn"].OnEvent("Click", StopCurrentMacro)
 res["backBtn"].OnEvent("Click", BackToMenu)
@@ -1985,7 +2995,7 @@ fig["invEdit"] := figGui.Add("Edit", "xm y+8 w560 h250 +Multi +WantReturn +HScro
 fig["invEdit"].OnEvent("Focus", OnFigInvFocus)
 fig["invEdit"].OnEvent("LoseFocus", OnFigInvLoseFocus)
 
-figGui.Add("Text", "xm y+8 w560 c555555", "Program chroni zapas pod założenie części (w jakości figurki) i przy wyzerowaniu elementu aktualizuje ID wyższych pozycji.")
+fig["hintText"] := MarkCustomThemed(figGui.Add("Text", "xm y+8 w560 c" GetTheme().mutedText, "Program chroni zapas pod założenie części (w jakości figurki) i przy wyzerowaniu elementu aktualizuje ID wyższych pozycji."))
 
 figContainerW := 560
 figBtnGap := 10
@@ -1998,6 +3008,7 @@ fig["backBtn"] := figGui.Add("Button", "xm y+14 w" figMenuBtnW " h32", "← Menu
 fig["clearBtn"] := figGui.Add("Button", "x+" figBtnGap " yp w" figClearBtnW " h32", "Wyczyść")
 fig["nextBtn"] := figGui.Add("Button", "x+" figBtnGap " yp w" figNextBtnW " h32", "Dalej >>")
 
+ApplyThemeToGui(figGui)
 fig["backBtn"].OnEvent("Click", (*) => SwitchWindow("LAUNCHER"))
 fig["clearBtn"].OnEvent("Click", OnFigClearClick)
 fig["nextBtn"].OnEvent("Click", OnFigStep1Next)
@@ -2014,6 +3025,8 @@ InitExpeditionsGui()
 
 InitExpeditionsGui() {
     global wypGui, wyp, wypRows, bgExpWatchEnabled
+
+    theme := GetTheme()
 
     wypGui := Gui(, "Wyprawy — sprawdzanie i odbiór kart")
     wypGui.SetFont("s10", "Segoe UI")
@@ -2033,42 +3046,44 @@ InitExpeditionsGui() {
     wyp["checkBtn"] := wypGui.Add("Button", "xm y+10 w" wypBtnW " h32 Default", "Sprawdź wyprawy")
     wyp["pullBtn"] := wypGui.Add("Button", "x+10 yp w" wypBtnW " h32 Disabled", "Ściągnij wszystkie gotowe")
 
-    wyp["statusText"] := wypGui.Add("Text", "xm y+10 w" wypTableW " c333333", "Status: jeszcze nie sprawdzono. Kanał: #przygody")
+    wyp["statusText"] := MarkCustomThemed(wypGui.Add("Text", "xm y+10 w" wypTableW " c" theme.text, "Status: jeszcze nie sprawdzono. Kanał: #przygody"))
 
-    ; --- Nagłówek tabeli (ciepły, stonowany beż) ---
+    ; --- Nagłówek tabeli ---
     tblX := 16
     tblY := 124
     rowH := 28
 
-    wypGui.Add("Text", "x" tblX " y" tblY " w" wypTableW " h26 BackgroundEDE6DA", "")
-    wypGui.Add("Text", "x" tblX " y" (tblY + 25) " w" wypTableW " h1 BackgroundD6CEC0", "")
+    wyp["tblHeaderBg"] := MarkCustomThemed(wypGui.Add("Text", "x" tblX " y" tblY " w" wypTableW " h26 Background" theme.tblHeaderBg, ""))
+    wyp["tblHeaderLine"] := MarkCustomThemed(wypGui.Add("Text", "x" tblX " y" (tblY + 25) " w" wypTableW " h1 Background" theme.tblHeaderBorder, ""))
+    wyp["tblHeaderLabels"] := []
+
     wypGui.SetFont("s8.5 Bold", "Segoe UI")
-    wypGui.Add("Text", "x" (tblX + 8)   " y" (tblY + 5) " w68  h16 c4A443B BackgroundTrans", "WID")
-    wypGui.Add("Text", "x" (tblX + 80)  " y" (tblY + 5) " w155 h16 c4A443B BackgroundTrans", "NAZWA")
-    wypGui.Add("Text", "x" (tblX + 240) " y" (tblY + 5) " w105 h16 c4A443B BackgroundTrans", "TYP")
-    wypGui.Add("Text", "x" (tblX + 350) " y" (tblY + 5) " w75  h16 c4A443B BackgroundTrans", "DOCELOWO")
-    wypGui.Add("Text", "x" (tblX + 430) " y" (tblY + 5) " w75  h16 c4A443B BackgroundTrans", "ZOSTAŁO")
-    wypGui.Add("Text", "x" (tblX + 510) " y" (tblY + 5) " w72  h16 c4A443B BackgroundTrans", "KONIEC")
+    wyp["tblHeaderLabels"].Push(MarkCustomThemed(wypGui.Add("Text", "x" (tblX + 8)   " y" (tblY + 5) " w68  h16 c" theme.tblHeaderText " BackgroundTrans", "WID")))
+    wyp["tblHeaderLabels"].Push(MarkCustomThemed(wypGui.Add("Text", "x" (tblX + 80)  " y" (tblY + 5) " w155 h16 c" theme.tblHeaderText " BackgroundTrans", "NAZWA")))
+    wyp["tblHeaderLabels"].Push(MarkCustomThemed(wypGui.Add("Text", "x" (tblX + 240) " y" (tblY + 5) " w105 h16 c" theme.tblHeaderText " BackgroundTrans", "TYP")))
+    wyp["tblHeaderLabels"].Push(MarkCustomThemed(wypGui.Add("Text", "x" (tblX + 350) " y" (tblY + 5) " w75  h16 c" theme.tblHeaderText " BackgroundTrans", "DOCELOWO")))
+    wyp["tblHeaderLabels"].Push(MarkCustomThemed(wypGui.Add("Text", "x" (tblX + 430) " y" (tblY + 5) " w75  h16 c" theme.tblHeaderText " BackgroundTrans", "ZOSTAŁO")))
+    wyp["tblHeaderLabels"].Push(MarkCustomThemed(wypGui.Add("Text", "x" (tblX + 510) " y" (tblY + 5) " w72  h16 c" theme.tblHeaderText " BackgroundTrans", "KONIEC")))
 
     ; --- Pula 10 wierszy na wyprawy ---
     Loop 10 {
         idx := A_Index
         ry := tblY + 26 + (idx - 1) * (rowH + 1)
-        bgHex := Mod(idx, 2) = 1 ? "F4F6F9" : "EAEFF5"
+        bgHex := Mod(idx, 2) = 1 ? theme.tblRowOdd : theme.tblRowEven
 
-        bgCtrl := wypGui.Add("Text", "x" tblX " y" ry " w" wypTableW " h" rowH " Background" bgHex, "")
+        bgCtrl := MarkCustomThemed(wypGui.Add("Text", "x" tblX " y" ry " w" wypTableW " h" rowH " Background" bgHex, ""))
 
         wypGui.SetFont("s9 Norm", "Segoe UI")
-        cWid  := wypGui.Add("Text", "x" (tblX + 8)   " y" (ry + 6) " w68  h18 c333333 BackgroundTrans", "—")
+        cWid  := MarkCustomThemed(wypGui.Add("Text", "x" (tblX + 8)   " y" (ry + 6) " w68  h18 c" theme.tblEmptyText " BackgroundTrans", "—"))
         wypGui.SetFont("s9 Bold", "Segoe UI")
-        cName := wypGui.Add("Text", "x" (tblX + 80)  " y" (ry + 6) " w155 h18 c0078D7 BackgroundTrans +0x4000", "")
+        cName := MarkCustomThemed(wypGui.Add("Text", "x" (tblX + 80)  " y" (ry + 6) " w155 h18 c" theme.linkText " BackgroundTrans +0x4000", ""))
         wypGui.SetFont("s9 Norm", "Segoe UI")
-        cType := wypGui.Add("Text", "x" (tblX + 240) " y" (ry + 6) " w105 h18 c444444 BackgroundTrans +0x4000", "")
-        cDur  := wypGui.Add("Text", "x" (tblX + 350) " y" (ry + 6) " w75  h18 c444444 BackgroundTrans", "")
+        cType := MarkCustomThemed(wypGui.Add("Text", "x" (tblX + 240) " y" (ry + 6) " w105 h18 c" theme.mutedText " BackgroundTrans +0x4000", ""))
+        cDur  := MarkCustomThemed(wypGui.Add("Text", "x" (tblX + 350) " y" (ry + 6) " w75  h18 c" theme.mutedText " BackgroundTrans", ""))
         wypGui.SetFont("s9 Bold", "Segoe UI")
-        cRem  := wypGui.Add("Text", "x" (tblX + 430) " y" (ry + 6) " w75  h18 c1E1E1E BackgroundTrans", "")
+        cRem  := MarkCustomThemed(wypGui.Add("Text", "x" (tblX + 430) " y" (ry + 6) " w75  h18 c" theme.text " BackgroundTrans", ""))
         wypGui.SetFont("s9 Norm", "Segoe UI")
-        cEnd  := wypGui.Add("Text", "x" (tblX + 510) " y" (ry + 6) " w72  h18 c444444 BackgroundTrans", "")
+        cEnd  := MarkCustomThemed(wypGui.Add("Text", "x" (tblX + 510) " y" (ry + 6) " w72  h18 c" theme.mutedText " BackgroundTrans", ""))
 
         wypGui.SetFont("s8.5 Norm", "Segoe UI")
         cCopy := wypGui.Add("Button", "x" (tblX + 585) " y" (ry + 3) " w50 h22 Hidden", "Kopiuj")
@@ -2098,6 +3113,7 @@ InitExpeditionsGui() {
     wyp["stopBtn"] := wypGui.Add("Button", "x" tblX " y" bottomY " w160 h30 Disabled", "Zatrzymaj (F9)")
     wyp["backBtn"] := wypGui.Add("Button", "x+10 yp w" (wypTableW - 170) " h30", "← Powrót do menu głównego")
 
+    ApplyThemeToGui(wypGui, theme)
     wyp["checkBtn"].OnEvent("Click", CheckExpeditionsAction)
     wyp["pullBtn"].OnEvent("Click", StartExpeditionsMacro)
     wyp["stopBtn"].OnEvent("Click", StopCurrentMacro)
@@ -2114,7 +3130,6 @@ ApplyWindowIcon(wypGui, iconPath)
 SwitchWindow("LAUNCHER")
 CheckAndPromptFirstRunSetup()
 
-; Pierwsze sprawdzenie wypraw w tle krótko po starcie, a kolejne co 1 minut (60 000 ms)
 SetTimer(RunInitialBgExpCheck, -500)
 SetTimer(BackgroundExpeditionCheck, 60000)
 
@@ -2131,11 +3146,12 @@ OnMessage(0x404, OnTrayIconMessage)
 ; =====================================================================
 
 CheckAndPromptFirstRunSetup() {
-    global launcherGui, wyp, iconPath
+    global launcherGui, iconPath
 
-    ; Jeśli w config.ini (sekcja [Expeditions], klucz ProfileUrl) jest już zapisany link — nic nie robimy
     if (Trim(ReadExpProfileUrl()) != "")
         return
+
+    theme := GetTheme()
 
     setupGui := Gui("+Owner" launcherGui.Hwnd, "Witaj w Sanakan Bot — Pierwsza konfiguracja")
     setupGui.SetFont("s10", "Segoe UI")
@@ -2147,18 +3163,20 @@ CheckAndPromptFirstRunSetup() {
     setupGui.Add("Text", "xm ym w430", "Konfiguracja profilu użytkownika")
     setupGui.SetFont("s10 Norm", "Segoe UI")
 
-    setupGui.Add(
+    MarkCustomThemed(setupGui.Add(
         "Text",
-        "xm y+8 w430 c333333",
+        "xm y+8 w430 c" theme.mutedText,
         "Wygląda na to, że uruchamiasz program po raz pierwszy.`n"
         "Wklej poniżej link do swojego profilu na alter.sanakan.pl lub samo ID użytkownika, aby program mógł pobierać Twoje statystyki, tagi oraz sprawdzać wyprawy:"
-    )
+    ))
 
     edtProfile := setupGui.Add("Edit", "xm y+12 w430", "")
-    DllCall("User32\SendMessageW", "Ptr", edtProfile.Hwnd, "UInt", 0x1501, "Ptr", 1, "Str", "np. https://alter.sanakan.pl/user/123456/profile lub 123456")
+    SetEditPlaceholder(edtProfile, "np. https://alter.sanakan.pl/user/123456/profile lub 123456")
 
     btnSave := setupGui.Add("Button", "xm y+16 w210 h34 +Default", "Zapisz i kontynuuj")
     btnSkip := setupGui.Add("Button", "x+10 yp w210 h34", "Pomiń na razie")
+
+    ApplyThemeToGui(setupGui, theme)
 
     btnSave.OnEvent("Click", OnSaveFirstRunProfile)
     btnSkip.OnEvent("Click", (*) => setupGui.Destroy())
@@ -2168,7 +3186,7 @@ CheckAndPromptFirstRunSetup() {
     edtProfile.Focus()
 
     OnSaveFirstRunProfile(*) {
-        rawVal := Trim(edtProfile.Value)
+        rawVal := Trim(GetRealEditValue(edtProfile))
         userId := ExtractExpeditionUserId(rawVal)
 
         if (userId = "") {
@@ -2184,9 +3202,6 @@ CheckAndPromptFirstRunSetup() {
 
         fullExpUrl := BuildExpeditionsUrl(rawVal)
         SaveExpProfileUrl(fullExpUrl)
-
-        if IsObject(wyp) && wyp.Has("urlInput")
-            wyp["urlInput"].Value := fullExpUrl
 
         setupGui.Destroy()
 
@@ -2281,13 +3296,14 @@ BackToMenu(*) {
 }
 
 ; =====================================================================
-; WSPÓLNE MENU GÓRNE I USTAWIENIA ID
+; WSPÓLNE MENU GÓRNE I USTAWIENIA (ID / PROFIL / MOTYW)
 ; =====================================================================
 
 CreateSharedMenuBar() {
     settingsMenu := Menu()
     settingsMenu.Add("ID przedmiotów", ShowSettings)
     settingsMenu.Add("Profil", ShowProfileSettings)
+    settingsMenu.Add("Motyw", ShowThemeSettings)
 
     helpMenu := Menu()
     helpMenu.Add("Changelog (historia zmian)", ShowChangelogWindow)
@@ -2298,12 +3314,93 @@ CreateSharedMenuBar() {
     return topMenuBar
 }
 
+ShowThemeSettings(*) {
+    global ThemeOrder, Themes, currentThemeKey, iconPath
+
+    curTheme := GetTheme()
+    themeNames := []
+    selectedIdx := 1
+
+    for idx, tKey in ThemeOrder {
+        tObj := Themes[tKey]
+        themeNames.Push(tObj.name)
+        if (tKey = currentThemeKey)
+            selectedIdx := idx
+    }
+
+    thmGui := Gui("", "Ustawienia — Motyw kolorystyczny")
+    thmGui.SetFont("s10", "Segoe UI")
+    thmGui.MarginX := 16
+    thmGui.MarginY := 14
+    ApplyWindowIcon(thmGui, iconPath)
+
+    thmGui.Add("Text", "xm ym w360", "Wybierz motyw interfejsu (zapisywany w config.ini):")
+    ddlTheme := thmGui.Add("DropDownList", "xm y+8 w360 Choose" selectedIdx, themeNames)
+
+    ; --- Kafelek podglądu na żywo ---
+    thmGui.Add("Text", "xm y+14 w360", "Podgląd palety kolorów:")
+    prevBg := MarkCustomThemed(thmGui.Add("Text", "xm y+6 w360 h76 Background" curTheme.panelBg, ""))
+    prevBg.GetPos(&px, &py)
+
+    thmGui.SetFont("s10 Bold", "Segoe UI")
+    prevTitle := MarkCustomThemed(thmGui.Add("Text", "x" (px + 12) " y" (py + 10) " w336 h20 c" curTheme.text " BackgroundTrans", curTheme.name))
+    thmGui.SetFont("s9 Norm", "Segoe UI")
+    prevSub := MarkCustomThemed(thmGui.Add("Text", "x" (px + 12) " y" (py + 32) " w336 h18 c" curTheme.mutedText " BackgroundTrans", "Przykładowy opis i drugorzędny tekst okna"))
+    thmGui.SetFont("s9 Bold", "Segoe UI")
+    prevLink := MarkCustomThemed(thmGui.Add("Text", "x" (px + 12) " y" (py + 52) " w336 h18 c" curTheme.linkText " BackgroundTrans", "Akcent / link: alter.sanakan.pl"))
+
+    thmGui.SetFont("s10 Norm", "Segoe UI")
+    saveBtn := thmGui.Add("Button", "xm y" (py + 76 + 16) " w175 h32 Default", "Zapisz")
+    cancelBtn := thmGui.Add("Button", "x+10 yp w175 h32", "Anuluj")
+
+    ApplyThemeToGui(thmGui, curTheme)
+
+    UpdatePreview(*) {
+        chosenKey := ThemeOrder[ddlTheme.Value]
+        t := Themes[chosenKey]
+        ApplyThemeToGui(thmGui, t)
+        prevBg.Opt("Background" t.panelBg)
+        prevTitle.Text := t.name
+        prevTitle.SetFont("c" t.text)
+        prevSub.SetFont("c" t.mutedText)
+        prevLink.SetFont("c" t.linkText)
+        prevBg.Redraw()
+        prevTitle.Redraw()
+        prevSub.Redraw()
+        prevLink.Redraw()
+    }
+
+    ddlTheme.OnEvent("Change", UpdatePreview)
+    saveBtn.OnEvent("Click", SaveSelectedTheme)
+    cancelBtn.OnEvent("Click", (*) => thmGui.Destroy())
+    thmGui.OnEvent("Close", (*) => thmGui.Destroy())
+
+    thmGui.Show("AutoSize Center")
+    ddlTheme.Focus()
+
+    SaveSelectedTheme(*) {
+        global currentThemeKey
+        chosenKey := ThemeOrder[ddlTheme.Value]
+        currentThemeKey := chosenKey
+        WriteIniStr("Appearance", "Theme", chosenKey)
+
+        RefreshAllWindowsTheme()
+        thmGui.Destroy()
+
+        ToolTip("Zastosowano motyw: " Themes[chosenKey].name)
+        SetTimer(() => ToolTip(), -1600)
+    }
+}
+
 ShowSettings(*) {
     global tortCzekoladowyID, wielkaFontannaID, pierscionekID, mlekoTruskawkoweID
-    global goracaczekoladaID, bukietKwiatowID, tortIlosc
+    global goracaczekoladaID, bukietKwiatowID, tortIlosc, iconPath
+
+    theme := GetTheme()
 
     settingsGui := Gui("", "Ustawienia przedmiotów")
     settingsGui.SetFont("s10", "Segoe UI")
+    ApplyWindowIcon(settingsGui, iconPath)
 
     settingsGui.SetFont("Bold")
     settingsGui.Add("Text", "xm ym w210", "Nazwa przedmiotu")
@@ -2328,6 +3425,8 @@ ShowSettings(*) {
 
     saveBtn := settingsGui.Add("Button", "xm y+20 w155 h32", "Zapisz")
     cancelBtn := settingsGui.Add("Button", "x+10 yp w155 h32", "Anuluj")
+
+    ApplyThemeToGui(settingsGui, theme)
 
     saveBtn.OnEvent("Click", (*) => SaveItemSettings(inputs, settingsGui))
     cancelBtn.OnEvent("Click", (*) => settingsGui.Destroy())
@@ -2378,6 +3477,7 @@ SaveItemSettings(inputs, settingsGui) {
 
 ShowProfileSettings(*) {
     global iconPath
+    theme := GetTheme()
 
     currentUrl := ReadExpProfileUrl()
     currentId := ExtractExpeditionUserId(currentUrl)
@@ -2390,13 +3490,15 @@ ShowProfileSettings(*) {
 
     profGui.Add("Text", "xm ym w420", "Link do profilu na alter.sanakan.pl lub samo ID użytkownika:")
     edtUrl := profGui.Add("Edit", "xm y+8 w420", currentUrl)
-    DllCall("User32\SendMessageW", "Ptr", edtUrl.Hwnd, "UInt", 0x1501, "Ptr", 1, "Str", "np. https://alter.sanakan.pl/user/630219/profile lub 630219")
+    SetEditPlaceholder(edtUrl, "np. https://alter.sanakan.pl/user/630219/profile lub 630219")
 
     idInfo := (currentId != "") ? ("Aktualnie zapisane ID użytkownika: " currentId) : "Nie zapisano jeszcze żadnego profilu."
-    txtIdInfo := profGui.Add("Text", "xm y+8 w420 c555555", idInfo)
+    txtIdInfo := MarkCustomThemed(profGui.Add("Text", "xm y+8 w420 c" theme.mutedText, idInfo))
 
     saveBtn := profGui.Add("Button", "xm y+16 w205 h32 Default", "Zapisz")
     cancelBtn := profGui.Add("Button", "x+10 yp w205 h32", "Anuluj")
+
+    ApplyThemeToGui(profGui, theme)
 
     saveBtn.OnEvent("Click", SaveProfileFromSettings)
     cancelBtn.OnEvent("Click", (*) => profGui.Destroy())
@@ -2406,7 +3508,7 @@ ShowProfileSettings(*) {
     edtUrl.Focus()
 
     SaveProfileFromSettings(*) {
-        rawVal := Trim(edtUrl.Value)
+        rawVal := Trim(GetRealEditValue(edtUrl))
         userId := ExtractExpeditionUserId(rawVal)
 
         if (userId = "") {
@@ -2425,7 +3527,6 @@ ShowProfileSettings(*) {
         MsgBox("Zapisano profil (ID: " userId ") w pliku config.ini.", "Zapisano", "Iconi Owner" profGui.Hwnd)
         profGui.Destroy()
 
-        ; Odśwież dane w launcherze, tagach SSS oraz sprawdź wyprawy dla nowego profilu
         RefreshLauncherProfileAndStats(true)
         RefreshSSSTagsFromProfile(true)
         SetTimer(() => BackgroundExpeditionCheck(true), -150)
@@ -2533,12 +3634,6 @@ global sssTagNames := []
 global sssLastRenderedTagChoices := []
 
 GetActiveProfileInputForTags() {
-    global wyp
-    if IsObject(wyp) && wyp.Has("urlInput") {
-        val := Trim(wyp["urlInput"].Value)
-        if (val != "")
-            return val
-    }
     return ReadExpProfileUrl()
 }
 
@@ -2756,26 +3851,12 @@ BackgroundExpeditionCheck(ignoreMinState := false) {
             }
         }
     } catch {
-        ; Cichy błąd w tle — ponowna próba przy kolejnym cyklu
     } finally {
         bgExpChecking := false
     }
 }
-SaveExpeditionsUrlAction(*) {
-    global wyp
-    rawVal := ReadExpProfileUrl()
-    userId := ExtractExpeditionUserId(rawVal)
-    if (userId = "") {
-        MsgBox("Wpisz poprawny link do profilu lub numer ID użytkownika.", "Błąd", "Icon!")
-        return
-    }
-    fullUrl := BuildExpeditionsUrl(rawVal)
-    wyp["urlInput"].Value := fullUrl
-    SaveExpProfileUrl(fullUrl)
-    ToolTip("Zapisano profil w pliku konfiguracyjnym (ID: " userId ")")
-    SetTimer(() => ToolTip(), -1500)
-    SetTimer(() => RefreshLauncherProfileAndStats(false), -100)
-}
+
+
 
 CopySingleExpRowCmd(rowIndex, *) {
     global wypRows
@@ -2859,9 +3940,12 @@ RenderExpeditionsTable(allRows) {
     if !IsObject(wypRows) || (wypRows.Length = 0)
         return
 
+    theme := GetTheme()
+
     Loop wypRows.Length {
         idx := A_Index
         row := wypRows[idx]
+        row.defaultBg := (Mod(idx, 2) = 1) ? theme.tblRowOdd : theme.tblRowEven
 
         if (idx <= allRows.Length) {
             item := allRows[idx]
@@ -2881,21 +3965,21 @@ RenderExpeditionsTable(allRows) {
             row.name.SetFont("s9 Bold Underline", "Segoe UI")
 
             if item.isReady {
-                row.bg.Opt("BackgroundDFF6DD")
-                row.wid.Opt("c107C10")
-                row.name.Opt("c0B5A0B")
-                row.type.Opt("c107C10")
-                row.dur.Opt("c107C10")
-                row.rem.Opt("c107C10")
-                row.end.Opt("c107C10")
+                row.bg.Opt("Background" theme.tblReadyBg)
+                row.wid.Opt("c" theme.tblReadyText)
+                row.name.Opt("c" theme.tblReadyName)
+                row.type.Opt("c" theme.tblReadyText)
+                row.dur.Opt("c" theme.tblReadyText)
+                row.rem.Opt("c" theme.tblReadyText)
+                row.end.Opt("c" theme.tblReadyText)
             } else {
                 row.bg.Opt("Background" row.defaultBg)
-                row.wid.Opt("c333333")
-                row.name.Opt("c0078D7")
-                row.type.Opt("c444444")
-                row.dur.Opt("c444444")
-                row.rem.Opt("c1E1E1E")
-                row.end.Opt("c444444")
+                row.wid.Opt("c" theme.text)
+                row.name.Opt("c" theme.linkText)
+                row.type.Opt("c" theme.mutedText)
+                row.dur.Opt("c" theme.mutedText)
+                row.rem.Opt("c" theme.text)
+                row.end.Opt("c" theme.mutedText)
             }
         } else {
             row.cmd := ""
@@ -2912,10 +3996,9 @@ RenderExpeditionsTable(allRows) {
             row.end.Text := ""
             row.copyBtn.Visible := false
             row.bg.Opt("Background" row.defaultBg)
-            row.wid.Opt("c999999")
+            row.wid.Opt("c" theme.tblEmptyText)
         }
 
-        ; Wymuszenie natychmiastowego odmalowania tła wiersza i etykiet
         row.bg.Text := ""
         row.bg.Redraw()
         row.wid.Redraw()
@@ -3350,7 +4433,7 @@ StartSSSMacro(*) {
         return
     }
 
-    wid := Trim(sss["widInput"].Value)
+    wid := Trim(GetRealEditValue(sss["widInput"]))
     rank := sss["rankList"].Text
     offer := (sss["offerChk"].Value = 1)
     tagEnabled := (sss["tagChk"].Value = 1)
@@ -3563,7 +4646,7 @@ StartRestarterMacro(*) {
         return
     }
 
-    wid := Trim(res["widInput"].Value)
+    wid := Trim(GetRealEditValue(res["widInput"]))
     repetitionsText := Trim(res["repInput"].Value)
     noHotChoco := (res["noHotChoco"].Value = 1)
 
@@ -3717,14 +4800,17 @@ AppendStyledRun(hwnd, text, colorBgr := 0x1E1E1E, bold := false, underline := fa
 RenderReportRichEdit(hwnd, rawText) {
     if !DllCall("IsWindow", "Ptr", hwnd)
         return
+
+    theme := GetTheme()
+    SendMessage(0x0443, 0, theme.reBgBgr, hwnd)
     SendMessage(0x00B1, 0, 0, hwnd)
     SendMessage(0x0115, 6, 0, hwnd)
 
-    cDark  := 0x1E1E1E
-    cGreen := 0x3B7F1B
-    cRed   := 0x2828C6
-    cBlue  := 0xC06515
-    cGray  := 0x666666
+    cDark  := theme.reTextBgr
+    cGreen := theme.reGreenBgr
+    cRed   := theme.reRedBgr
+    cBlue  := theme.reBlueBgr
+    cGray  := theme.reGrayBgr
 
     normText := RegExReplace(rawText, "\r?\n", "`r`n")
     firstLine := true
@@ -3805,12 +4891,14 @@ SyncFigInventoryEditor(textValue := "") {
     if !IsObject(fig) || !fig.Has("invEdit")
         return
 
+    theme := GetTheme()
+
     if (textValue = "") {
-        fig["invEdit"].SetFont("c7A7A7A")
-        fig["invEdit"].Value := FigInvPlaceholderText
-        FigInvIsPlaceholder := true
-    } else {
-        fig["invEdit"].SetFont("cDefault")
+		fig["invEdit"].SetFont("c" (theme.isDark ? "FFFFFF" : theme.mutedText))
+		fig["invEdit"].Value := FigInvPlaceholderText
+		FigInvIsPlaceholder := true
+	} else {
+        fig["invEdit"].SetFont("c" theme.text)
         fig["invEdit"].Value := textValue
         FigInvIsPlaceholder := false
     }
@@ -3819,7 +4907,7 @@ SyncFigInventoryEditor(textValue := "") {
 OnFigInvFocus(*) {
     global fig, FigInvIsPlaceholder
     if FigInvIsPlaceholder {
-        fig["invEdit"].SetFont("cDefault")
+        fig["invEdit"].SetFont("c" GetTheme().text)
         fig["invEdit"].Value := ""
         FigInvIsPlaceholder := false
     }
@@ -3866,6 +4954,8 @@ ShowFigStep2(*) {
     global Qualities, QualityNames, PartReqPK, ParsedItems, SelectedTargetQual, FigureParts
     global SkippedFigureParts, FigStep2SkipChecks, launcherGui, sssGui, resGui, figGui, wypGui, iconPath
 
+    theme := GetTheme()
+
     launcherGui.Hide()
     sssGui.Hide()
     resGui.Hide()
@@ -3898,7 +4988,7 @@ ShowFigStep2(*) {
     }
 
     ddlTarget := step2Gui.Add("DropDownList", "xm y+6 w340 Choose" defaultIdx, ddlChoices)
-    txtReqDetail := step2Gui.Add("Text", "xm y+10 w500 c333333", "")
+    txtReqDetail := MarkCustomThemed(step2Gui.Add("Text", "xm y+10 w500 c" theme.mutedText, ""))
 
     UpdateReqText(*) {
         q := Qualities[ddlTarget.Value]
@@ -3921,6 +5011,8 @@ ShowFigStep2(*) {
 
     btnBack := step2Gui.Add("Button", "xm y+22 w130 h34", "<< Wstecz")
     btnCalc := step2Gui.Add("Button", "x+12 yp w170 h34 +Default", "Oblicz")
+
+    ApplyThemeToGui(step2Gui, theme)
 
     btnBack.OnEvent("Click", (*) => (step2Gui.Destroy(), SwitchWindow("FIGURKA")))
     btnCalc.OnEvent("Click", OnCalcClick)
@@ -3949,6 +5041,7 @@ ShowFigStep2(*) {
 
 ShowFigStep3(reportText, targetQual, genCmds, canBuildAll) {
     global QualityNames, activeMode, iconPath
+    theme := GetTheme()
 
     activeMode := "FIGURKA"
     step3Gui := Gui("+Resize", "Kalkulator figurki — Krok 3/3: Wynik (" QualityNames[targetQual] " " targetQual ")")
@@ -3969,6 +5062,8 @@ ShowFigStep3(reportText, targetQual, genCmds, canBuildAll) {
     btnChangeFig := step3Gui.Add("Button", "xm y+10 w155 h32", "Zmień figurkę")
     btnNewInv := step3Gui.Add("Button", "x+10 yp w155 h32", "Nowy ekwipunek")
     btnMenu := step3Gui.Add("Button", "x+10 yp w140 h32", "← Menu główne")
+
+    ApplyThemeToGui(step3Gui, theme)
 
     if (!canBuildAll || genCmds.Length = 0) {
         btnCopyCmds.Enabled := false
@@ -4081,7 +5176,7 @@ RunFigureCommandsMacro() {
 
 ; =====================================================================
 ; PARSER I WIRTUALNY STAN EKWIPUNKU (Z KOREKTĄ ID)
-; =====================================
+; =====================================================================
 
 ParseInventory(rawText) {
     global Qualities, FigureParts
@@ -4509,6 +5604,9 @@ Wait(ms) {
 ; =====================================
 
 ShowCompletionGui(wid, message) {
+    global iconPath
+    theme := GetTheme()
+
     assetsDir := EnsureTempAssetsDir()
     imageUrl := "https://cdn2.shinden.eu/profile/" . wid . ".webp"
     webpPath := assetsDir . "\card_" . wid . ".webp"
@@ -4558,6 +5656,7 @@ ShowCompletionGui(wid, message) {
     completionGui.SetFont("s10", "Segoe UI")
     completionGui.MarginX := 10
     completionGui.MarginY := 10
+    ApplyWindowIcon(completionGui, iconPath)
 
     completionGui.Add("Text", "xm w475 Center", message)
 
@@ -4573,6 +5672,8 @@ ShowCompletionGui(wid, message) {
 
     okButton := completionGui.Add("Button", "xm y+12 w475 h30 Default", "OK")
 
+    ApplyThemeToGui(completionGui, theme)
+
     closeGui := (*) => CloseCompletionGui(completionGui, webpPath, pngPath, psScriptPath)
     okButton.OnEvent("Click", closeGui)
     completionGui.OnEvent("Close", closeGui)
@@ -4584,4 +5685,18 @@ CloseCompletionGui(gui, webpPath, pngPath, psScriptPath) {
     try FileDelete(webpPath)
     try FileDelete(pngPath)
     try FileDelete(psScriptPath)
+}
+
+
+SetAppThemeMode(isDark) {
+    static uxtheme := DllCall("LoadLibrary", "Str", "uxtheme.dll", "Ptr")
+    static SetPreferredAppMode := DllCall("GetProcAddress", "Ptr", uxtheme, "Ptr", 135, "Ptr")
+    static FlushMenuThemes := DllCall("GetProcAddress", "Ptr", uxtheme, "Ptr", 136, "Ptr")
+
+    ; 2 = ForceDark (ciemny), 3 = ForceLight (jasny nawet gdy Windows jest ciemny)
+    mode := isDark ? 2 : 3
+    if (SetPreferredAppMode)
+        DllCall(SetPreferredAppMode, "Int", mode)
+    if (FlushMenuThemes)
+        DllCall(FlushMenuThemes)
 }
