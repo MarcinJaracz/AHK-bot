@@ -2,7 +2,7 @@
 #SingleInstance Force
 
 
-WERSJA := "1.0.1"
+WERSJA := "1.0.2"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; Wywołaj przy starcie (w tle lub przed pokazaniem GUI)
@@ -12,23 +12,35 @@ SprawdzAktualizacje() {
     global WERSJA, URL_SKRYPTU
     
     try {
-        ; Używamy WinHttpRequest, aby ominąć buforowanie (cache) plików przez Windowsa
         whr := ComObject("WinHttp.WinHttpRequest.5.1")
-        ; Dodajemy losowy parametr ?t=..., żeby GitHub nie zwracał starej wersji z pamięci podręcznej
+        whr.SetTimeouts(5000, 5000, 8000, 8000)
         whr.Open("GET", URL_SKRYPTU "?t=" A_TickCount, true)
+        whr.SetRequestHeader("Cache-Control", "no-cache")
         whr.Send()
-        whr.WaitForResponse(3) ; Maksymalnie 3 sekundy czekania (żeby nie zawiesić startu bez internetu)
         
-        if (whr.Status != 200)
-            return ; Brak połączenia lub błąd serwera – ignorujemy po cichu
+        if !whr.WaitForResponse(8)
+            return
             
-        nowyKod := whr.ResponseText
+        if (whr.Status != 200)
+            return
+            
+        ; Odczyt w czystym UTF-8 (chroni polskie znaki w GUI przed krzakami po aktualizacji)
+        stream := ComObject("ADODB.Stream")
+        stream.Type := 1
+        stream.Open()
+        stream.Write(whr.ResponseBody)
+        stream.Position := 0
+        stream.Type := 2
+        stream.Charset := "utf-8"
+        nowyKod := stream.ReadText()
+        stream.Close()
         
-        ; Wyciągamy numer wersji z pobranego pliku za pomocą wyrażenia regularnego (RegEx)
-        if RegExMatch(nowyKod, 'WERSJA\s*:=\s*"([^"]+)"', &dopasowanie) {
+        ; Skanujemy TYLKO pierwsze 500 znaków pliku — eliminuje błąd PCRE execution error
+        naglowek := SubStr(nowyKod, 1, 500)
+        
+        if RegExMatch(naglowek, 'WERSJA\s*:=\s*"([^"]+)"', &dopasowanie) {
             zdalnaWersja := dopasowanie[1]
             
-            ; Porównujemy wersje za pomocą wbudowanej funkcji VerCompare
             if (VerCompare(zdalnaWersja, WERSJA) > 0) {
                 odpowiedz := MsgBox(
                     "Dostępna jest nowa wersja programu (" zdalnaWersja ").`n"
@@ -38,13 +50,11 @@ SprawdzAktualizacje() {
                     "YesNo Iconi"
                 )
                 
-                if (odpowiedz = "Yes") {
+                if (odpowiedz = "Yes")
                     ZaktualizujSkrypt(nowyKod)
-                }
             }
         }
     } catch {
-        ; W razie braku internetu program po prostu uruchamia się dalej bez błędu
         return
     }
 }
