@@ -59,6 +59,42 @@ SprawdzAktualizacje() {
     }
 }
 
+global iconPath := EnsureAppIcon()
+if (iconPath != "" && FileExist(iconPath)) {
+    try TraySetIcon(iconPath)
+}
+
+EnsureAppIcon() {
+    localIcon := A_ScriptDir "\ikona.ico"
+    if FileExist(localIcon) && (FileGetSize(localIcon) > 0)
+        return localIcon
+
+    iconUrl := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/ikona.ico"
+    try {
+        Download(iconUrl, localIcon)
+        if FileExist(localIcon) && (FileGetSize(localIcon) > 0)
+            return localIcon
+    } catch {
+        ; W razie braku internetu ignorujemy błąd — program użyje domyślnej ikony AHK
+    }
+    return ""
+}
+
+ApplyWindowIcon(guiObj, icoFile) {
+    if (icoFile = "" || !FileExist(icoFile) || !IsObject(guiObj))
+        return
+    try {
+        ; 0x1 = IMAGE_ICON, 0x10 = LR_LOADFROMFILE
+        hIconSmall := DllCall("LoadImage", "Ptr", 0, "Str", icoFile, "UInt", 1, "Int", 16, "Int", 16, "UInt", 0x10, "Ptr")
+        hIconBig   := DllCall("LoadImage", "Ptr", 0, "Str", icoFile, "UInt", 1, "Int", 32, "Int", 32, "UInt", 0x10, "Ptr")
+        ; 0x0080 = WM_SETICON (0 = mała ikona w rogu okna, 1 = duża ikona na pasku zadań / Alt+Tab)
+        if hIconSmall
+            SendMessage(0x0080, 0, hIconSmall, guiObj.Hwnd)
+        if hIconBig
+            SendMessage(0x0080, 1, hIconBig, guiObj.Hwnd)
+    }
+}
+
 ; Sprzątanie kopii zapasowej po udanej aktualizacji
 if FileExist(A_ScriptFullPath ".bak")
     try FileDelete(A_ScriptFullPath ".bak")
@@ -1538,6 +1574,7 @@ RenderFavoriteButtons()
 launcherGui.SetFont("s10 Norm", "Segoe UI")
 
 launcherGui.OnEvent("Close", (*) => ExitApp())
+ApplyWindowIcon(launcherGui, iconPath)
 
 OnSSSTagChkClick(*) {
     global sss
@@ -1709,7 +1746,13 @@ wyp["backBtn"].OnEvent("Click", (*) => SwitchWindow("LAUNCHER"))
 wypGui.OnEvent("Close", (*) => ExitApp())
 
 ; Start aplikacji - pokazujemy tylko okno główne
+ApplyWindowIcon(sssGui, iconPath)
+ApplyWindowIcon(resGui, iconPath)
+ApplyWindowIcon(figGui, iconPath)
+ApplyWindowIcon(wypGui, iconPath)
+
 SwitchWindow("LAUNCHER")
+CheckAndPromptFirstRunSetup()
 
 ; Pierwsze sprawdzenie wypraw w tle krótko po starcie, a kolejne co 1 minut (60 000 ms)
 SetTimer(RunInitialBgExpCheck, -500)
@@ -1726,6 +1769,71 @@ OnMessage(0x404, OnTrayIconMessage)
 ; =====================================================================
 ; PŁYNNE PRZEŁĄCZANIE OKIEN (SEAMLESS)
 ; =====================================================================
+
+CheckAndPromptFirstRunSetup() {
+    global launcherGui, wyp, iconPath
+
+    ; Jeśli w config.ini (sekcja [Expeditions], klucz ProfileUrl) jest już zapisany link — nic nie robimy
+    if (Trim(ReadExpProfileUrl()) != "")
+        return
+
+    setupGui := Gui("+Owner" launcherGui.Hwnd, "Witaj w Sanakan Bot — Pierwsza konfiguracja")
+    setupGui.SetFont("s10", "Segoe UI")
+    setupGui.MarginX := 18
+    setupGui.MarginY := 16
+    ApplyWindowIcon(setupGui, iconPath)
+
+    setupGui.SetFont("s11 Bold", "Segoe UI")
+    setupGui.Add("Text", "xm ym w430", "Konfiguracja profilu użytkownika")
+    setupGui.SetFont("s10 Norm", "Segoe UI")
+
+    setupGui.Add(
+        "Text",
+        "xm y+8 w430 c333333",
+        "Wygląda na to, że uruchamiasz program po raz pierwszy.`n"
+        "Wklej poniżej link do swojego profilu na alter.sanakan.pl lub samo ID użytkownika, aby program mógł pobierać Twoje statystyki, tagi oraz sprawdzać wyprawy:"
+    )
+
+    edtProfile := setupGui.Add("Edit", "xm y+12 w430", "")
+    DllCall("User32\SendMessageW", "Ptr", edtProfile.Hwnd, "UInt", 0x1501, "Ptr", 1, "Str", "np. https://alter.sanakan.pl/user/123456/profile lub 123456")
+
+    btnSave := setupGui.Add("Button", "xm y+16 w210 h34 +Default", "Zapisz i kontynuuj")
+    btnSkip := setupGui.Add("Button", "x+10 yp w210 h34", "Pomiń na razie")
+
+    btnSave.OnEvent("Click", OnSaveFirstRunProfile)
+    btnSkip.OnEvent("Click", (*) => setupGui.Destroy())
+    setupGui.OnEvent("Close", (*) => setupGui.Destroy())
+
+    setupGui.Show("AutoSize Center")
+    edtProfile.Focus()
+
+    OnSaveFirstRunProfile(*) {
+        rawVal := Trim(edtProfile.Value)
+        userId := ExtractExpeditionUserId(rawVal)
+
+        if (userId = "") {
+            MsgBox(
+                "Nie rozpoznano prawidłowego numeru ID w podanym tekście.`n"
+                "Wklej pełny link do profilu (np. https://alter.sanakan.pl/user/123456/profile) lub samo ID.",
+                "Nieprawidłowy link lub ID",
+                "Icon! Owner" setupGui.Hwnd
+            )
+            edtProfile.Focus()
+            return
+        }
+
+        fullExpUrl := BuildExpeditionsUrl(rawVal)
+        SaveExpProfileUrl(fullExpUrl)
+
+        if IsObject(wyp) && wyp.Has("urlInput")
+            wyp["urlInput"].Value := fullExpUrl
+
+        setupGui.Destroy()
+
+        RefreshLauncherProfileAndStats(true)
+        SetTimer(() => BackgroundExpeditionCheck(true), -200)
+    }
+}
 
 SwitchWindow(target) {
     global running, activeMode, launcherGui, sssGui, resGui, figGui, wypGui, RawInventoryText, sss, res, fig, wyp, bgExpWatchEnabled
