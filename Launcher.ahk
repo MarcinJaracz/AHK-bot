@@ -2,7 +2,7 @@
 #SingleInstance Force
 
 
-WERSJA := "1.1.0"
+WERSJA := "1.1.2"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; Wywołaj przy starcie (w tle lub przed pokazaniem GUI)
@@ -552,19 +552,36 @@ ClearHoverTooltip() {
 }
 
 OnGuiMouseHover(wParam, lParam, msg, hwnd) {
-    global controlTooltips, lastHoveredControlHwnd, launcher
+    global controlTooltips, lastHoveredControlHwnd, launcher, wypRows
 
     MouseGetPos(, , &winHwnd, &ctrlHwnd, 2)
 
+    static handCursor := DllCall("LoadCursor", "Ptr", 0, "Ptr", 32649, "Ptr")
+
+    ; Sprawdź czy najechaliśmy na klikalny WID lub Nazwę w tabeli wypraw
+    if IsObject(wypRows) {
+        for _, row in wypRows {
+            if (row.widUrl != "" && ctrlHwnd = row.wid.Hwnd) {
+                DllCall("SetCursor", "Ptr", handCursor)
+                if (ctrlHwnd != lastHoveredControlHwnd) {
+                    lastHoveredControlHwnd := ctrlHwnd
+                    ToolTip("Otwórz kartę na Alterze: " row.widUrl)
+                }
+                return true
+            }
+            if (row.charUrl != "" && ctrlHwnd = row.name.Hwnd) {
+                DllCall("SetCursor", "Ptr", handCursor)
+                if (ctrlHwnd != lastHoveredControlHwnd) {
+                    lastHoveredControlHwnd := ctrlHwnd
+                    ToolTip("Otwórz postać na Shinden: " row.charUrl)
+                }
+                return true
+            }
+        }
+    }
+
     if (IsObject(launcher) && launcher.Has("avatarPic")
         && ctrlHwnd = launcher["avatarPic"].Hwnd) {
-
-        static handCursor := DllCall(
-            "LoadCursor",
-            "Ptr", 0,
-            "Ptr", 32649,
-            "Ptr"
-        )
 
         DllCall("SetCursor", "Ptr", handCursor)
 
@@ -1715,88 +1732,104 @@ figGui.OnEvent("Close", (*) => ExitApp())
 SyncFigInventoryEditor("")
 
 ; --- 5. OKNO: WYPRAWY ---
-global wypGui := Gui(, "Wyprawy — sprawdzanie i odbiór kart")
-wypGui.SetFont("s10", "Segoe UI")
-wypGui.MenuBar := CreateSharedMenuBar()
-wypGui.MarginX := 16
-wypGui.MarginY := 14
-
+global wypGui := ""
 global wyp := Map()
 global wypRows := []
-wypTableW := 640
 
-wyp["bgWatchChk"] := wypGui.Add("CheckBox", "xm ym w" wypTableW, "Sprawdzaj w tle czy jakaś karta zakończyła wyprawę i otrzymuj powiadomienia")
-wyp["bgWatchChk"].Value := bgExpWatchEnabled ? 1 : 0
-wyp["bgWatchChk"].OnEvent("Click", ToggleBgExpWatchAction)
+InitExpeditionsGui()
 
-wypBtnW := (wypTableW - 10) // 2
-wyp["checkBtn"] := wypGui.Add("Button", "xm y+10 w" wypBtnW " h32 Default", "Sprawdź wyprawy")
-wyp["pullBtn"] := wypGui.Add("Button", "x+10 yp w" wypBtnW " h32 Disabled", "Ściągnij wszystkie gotowe")
+InitExpeditionsGui() {
+    global wypGui, wyp, wypRows, bgExpWatchEnabled
 
-wyp["statusText"] := wypGui.Add("Text", "xm y+10 w" wypTableW " c333333", "Status: jeszcze nie sprawdzono. Kanał: #przygody")
+    wypGui := Gui(, "Wyprawy — sprawdzanie i odbiór kart")
+    wypGui.SetFont("s10", "Segoe UI")
+    wypGui.MenuBar := CreateSharedMenuBar()
+    wypGui.MarginX := 16
+    wypGui.MarginY := 14
 
-; --- Nagłówek tabeli (6 kolumn + przycisk Kopiuj) ---
-tblX := 16
-tblY := 124
-rowH := 28
+    wyp := Map()
+    wypRows := []
+    wypTableW := 640
 
-wypGui.Add("Text", "x" tblX " y" tblY " w" wypTableW " h26 Background2A2D34", "")
-wypGui.SetFont("s8.5 Bold", "Segoe UI")
-wypGui.Add("Text", "x" (tblX + 8)   " y" (tblY + 5) " w68  h16 cB0B5BC BackgroundTrans", "WID")
-wypGui.Add("Text", "x" (tblX + 80)  " y" (tblY + 5) " w155 h16 cB0B5BC BackgroundTrans", "NAZWA")
-wypGui.Add("Text", "x" (tblX + 240) " y" (tblY + 5) " w105 h16 cB0B5BC BackgroundTrans", "TYP")
-wypGui.Add("Text", "x" (tblX + 350) " y" (tblY + 5) " w75  h16 cB0B5BC BackgroundTrans", "TRWA")
-wypGui.Add("Text", "x" (tblX + 430) " y" (tblY + 5) " w75  h16 cB0B5BC BackgroundTrans", "ZOSTAŁO")
-wypGui.Add("Text", "x" (tblX + 510) " y" (tblY + 5) " w72  h16 cB0B5BC BackgroundTrans", "KONIEC")
+    wyp["bgWatchChk"] := wypGui.Add("CheckBox", "xm ym w" wypTableW, "Sprawdzaj w tle czy jakaś karta zakończyła wyprawę i otrzymuj powiadomienia")
+    wyp["bgWatchChk"].Value := bgExpWatchEnabled ? 1 : 0
+    wyp["bgWatchChk"].OnEvent("Click", ToggleBgExpWatchAction)
 
-; --- Pula 10 wierszy na wyprawy ---
-Loop 10 {
-    idx := A_Index
-    ry := tblY + 26 + (idx - 1) * (rowH + 1)
-    bgHex := Mod(idx, 2) = 1 ? "F4F6F9" : "EAEFF5"
+    wypBtnW := (wypTableW - 10) // 2
+    wyp["checkBtn"] := wypGui.Add("Button", "xm y+10 w" wypBtnW " h32 Default", "Sprawdź wyprawy")
+    wyp["pullBtn"] := wypGui.Add("Button", "x+10 yp w" wypBtnW " h32 Disabled", "Ściągnij wszystkie gotowe")
 
-    bgCtrl := wypGui.Add("Text", "x" tblX " y" ry " w" wypTableW " h" rowH " Background" bgHex, "")
+    wyp["statusText"] := wypGui.Add("Text", "xm y+10 w" wypTableW " c333333", "Status: jeszcze nie sprawdzono. Kanał: #przygody")
 
-    wypGui.SetFont("s9 Norm", "Segoe UI")
-    cWid  := wypGui.Add("Text", "x" (tblX + 8)   " y" (ry + 6) " w68  h18 c333333 BackgroundTrans", "—")
-    wypGui.SetFont("s9 Bold", "Segoe UI")
-    cName := wypGui.Add("Text", "x" (tblX + 80)  " y" (ry + 6) " w155 h18 c0078D7 BackgroundTrans +0x4000", "") ; +0x4000 = SS_ENDELLIPSIS (...)
-    wypGui.SetFont("s9 Norm", "Segoe UI")
-    cType := wypGui.Add("Text", "x" (tblX + 240) " y" (ry + 6) " w105 h18 c444444 BackgroundTrans +0x4000", "")
-    cDur  := wypGui.Add("Text", "x" (tblX + 350) " y" (ry + 6) " w75  h18 c444444 BackgroundTrans", "")
-    wypGui.SetFont("s9 Bold", "Segoe UI")
-    cRem  := wypGui.Add("Text", "x" (tblX + 430) " y" (ry + 6) " w75  h18 c1E1E1E BackgroundTrans", "")
-    wypGui.SetFont("s9 Norm", "Segoe UI")
-    cEnd  := wypGui.Add("Text", "x" (tblX + 510) " y" (ry + 6) " w72  h18 c444444 BackgroundTrans", "")
+    ; --- Nagłówek tabeli (ciepły, stonowany beż) ---
+    tblX := 16
+    tblY := 124
+    rowH := 28
 
-    wypGui.SetFont("s8.5 Norm", "Segoe UI")
-    cCopy := wypGui.Add("Button", "x" (tblX + 585) " y" (ry + 3) " w50 h22 Hidden", "Kopiuj")
-    cCopy.OnEvent("Click", CopySingleExpRowCmd.Bind(idx))
+    wypGui.Add("Text", "x" tblX " y" tblY " w" wypTableW " h26 BackgroundEDE6DA", "")
+    wypGui.Add("Text", "x" tblX " y" (tblY + 25) " w" wypTableW " h1 BackgroundD6CEC0", "")
+    wypGui.SetFont("s8.5 Bold", "Segoe UI")
+    wypGui.Add("Text", "x" (tblX + 8)   " y" (tblY + 5) " w68  h16 c4A443B BackgroundTrans", "WID")
+    wypGui.Add("Text", "x" (tblX + 80)  " y" (tblY + 5) " w155 h16 c4A443B BackgroundTrans", "NAZWA")
+    wypGui.Add("Text", "x" (tblX + 240) " y" (tblY + 5) " w105 h16 c4A443B BackgroundTrans", "TYP")
+    wypGui.Add("Text", "x" (tblX + 350) " y" (tblY + 5) " w75  h16 c4A443B BackgroundTrans", "DOCELOWO")
+    wypGui.Add("Text", "x" (tblX + 430) " y" (tblY + 5) " w75  h16 c4A443B BackgroundTrans", "ZOSTAŁO")
+    wypGui.Add("Text", "x" (tblX + 510) " y" (tblY + 5) " w72  h16 c4A443B BackgroundTrans", "KONIEC")
 
-    wypRows.Push({
-        bg: bgCtrl,
-        defaultBg: bgHex,
-        wid: cWid,
-        name: cName,
-        type: cType,
-        dur: cDur,
-        rem: cRem,
-        end: cEnd,
-        copyBtn: cCopy,
-        cmd: ""
-    })
+    ; --- Pula 10 wierszy na wyprawy ---
+    Loop 10 {
+        idx := A_Index
+        ry := tblY + 26 + (idx - 1) * (rowH + 1)
+        bgHex := Mod(idx, 2) = 1 ? "F4F6F9" : "EAEFF5"
+
+        bgCtrl := wypGui.Add("Text", "x" tblX " y" ry " w" wypTableW " h" rowH " Background" bgHex, "")
+
+        wypGui.SetFont("s9 Norm", "Segoe UI")
+        cWid  := wypGui.Add("Text", "x" (tblX + 8)   " y" (ry + 6) " w68  h18 c333333 BackgroundTrans", "—")
+        wypGui.SetFont("s9 Bold", "Segoe UI")
+        cName := wypGui.Add("Text", "x" (tblX + 80)  " y" (ry + 6) " w155 h18 c0078D7 BackgroundTrans +0x4000", "")
+        wypGui.SetFont("s9 Norm", "Segoe UI")
+        cType := wypGui.Add("Text", "x" (tblX + 240) " y" (ry + 6) " w105 h18 c444444 BackgroundTrans +0x4000", "")
+        cDur  := wypGui.Add("Text", "x" (tblX + 350) " y" (ry + 6) " w75  h18 c444444 BackgroundTrans", "")
+        wypGui.SetFont("s9 Bold", "Segoe UI")
+        cRem  := wypGui.Add("Text", "x" (tblX + 430) " y" (ry + 6) " w75  h18 c1E1E1E BackgroundTrans", "")
+        wypGui.SetFont("s9 Norm", "Segoe UI")
+        cEnd  := wypGui.Add("Text", "x" (tblX + 510) " y" (ry + 6) " w72  h18 c444444 BackgroundTrans", "")
+
+        wypGui.SetFont("s8.5 Norm", "Segoe UI")
+        cCopy := wypGui.Add("Button", "x" (tblX + 585) " y" (ry + 3) " w50 h22 Hidden", "Kopiuj")
+
+        cWid.OnEvent("Click", OpenExpRowWidUrl.Bind(idx))
+        cName.OnEvent("Click", OpenExpRowCharUrl.Bind(idx))
+        cCopy.OnEvent("Click", CopySingleExpRowCmd.Bind(idx))
+
+        wypRows.Push({
+            bg: bgCtrl,
+            defaultBg: bgHex,
+            wid: cWid,
+            name: cName,
+            type: cType,
+            dur: cDur,
+            rem: cRem,
+            end: cEnd,
+            copyBtn: cCopy,
+            cmd: "",
+            widUrl: "",
+            charUrl: ""
+        })
+    }
+
+    wypGui.SetFont("s10 Norm", "Segoe UI")
+    bottomY := tblY + 26 + 10 * (rowH + 1) + 12
+    wyp["stopBtn"] := wypGui.Add("Button", "x" tblX " y" bottomY " w160 h30 Disabled", "Zatrzymaj (F9)")
+    wyp["backBtn"] := wypGui.Add("Button", "x+10 yp w" (wypTableW - 170) " h30", "← Powrót do menu głównego")
+
+    wyp["checkBtn"].OnEvent("Click", CheckExpeditionsAction)
+    wyp["pullBtn"].OnEvent("Click", StartExpeditionsMacro)
+    wyp["stopBtn"].OnEvent("Click", StopCurrentMacro)
+    wyp["backBtn"].OnEvent("Click", (*) => SwitchWindow("LAUNCHER"))
+    wypGui.OnEvent("Close", (*) => ExitApp())
 }
-
-wypGui.SetFont("s10 Norm", "Segoe UI")
-bottomY := tblY + 26 + 10 * (rowH + 1) + 12
-wyp["stopBtn"] := wypGui.Add("Button", "x" tblX " y" bottomY " w160 h30 Disabled", "Zatrzymaj (F9)")
-wyp["backBtn"] := wypGui.Add("Button", "x+10 yp w" (wypTableW - 170) " h30", "← Powrót do menu głównego")
-
-wyp["checkBtn"].OnEvent("Click", CheckExpeditionsAction)
-wyp["pullBtn"].OnEvent("Click", StartExpeditionsMacro)
-wyp["stopBtn"].OnEvent("Click", StopCurrentMacro)
-wyp["backBtn"].OnEvent("Click", (*) => SwitchWindow("LAUNCHER"))
-wypGui.OnEvent("Close", (*) => ExitApp())
 
 ; Start aplikacji - pokazujemy tylko okno główne
 ApplyWindowIcon(sssGui, iconPath)
@@ -2473,6 +2506,32 @@ CopySingleExpRowCmd(rowIndex, *) {
     SetTimer(() => ToolTip(), -1500)
 }
 
+OpenExpRowWidUrl(rowIndex, *) {
+    global wypRows
+    if (rowIndex >= 1 && rowIndex <= wypRows.Length && wypRows[rowIndex].widUrl != "")
+        Run(wypRows[rowIndex].widUrl)
+}
+
+OpenExpRowCharUrl(rowIndex, *) {
+    global wypRows
+    if (rowIndex >= 1 && rowIndex <= wypRows.Length && wypRows[rowIndex].charUrl != "")
+        Run(wypRows[rowIndex].charUrl)
+}
+
+NormalizeShindenCharacterUrl(rawUrl, charId := "") {
+    u := Trim(String(rawUrl))
+    if (u != "" && StrLower(u) != "null") {
+        if RegExMatch(u, "i)^https?://")
+            return u
+        if (SubStr(u, 1, 1) = "/")
+            return "https://shinden.eu" u
+        return "https://shinden.eu/" u
+    }
+    if RegExMatch(Trim(String(charId)), "^\d+$")
+        return "https://shinden.eu/character/" Trim(String(charId))
+    return ""
+}
+
 FormatExpeditionType(rawType) {
     t := StrLower(Trim(String(rawType)))
     switch t {
@@ -2524,6 +2583,9 @@ RenderExpeditionsTable(allRows) {
         if (idx <= allRows.Length) {
             item := allRows[idx]
             row.cmd := item.cmd
+            row.widUrl := item.widUrl
+            row.charUrl := item.charUrl
+
             row.wid.Text := item.wid
             row.name.Text := item.name
             row.type.Text := item.type
@@ -2531,6 +2593,9 @@ RenderExpeditionsTable(allRows) {
             row.rem.Text := item.remText
             row.end.Text := item.endText
             row.copyBtn.Visible := true
+
+            row.wid.SetFont("s9 Underline", "Segoe UI")
+            row.name.SetFont("s9 Bold Underline", "Segoe UI")
 
             if item.isReady {
                 row.bg.Opt("BackgroundDFF6DD")
@@ -2551,6 +2616,11 @@ RenderExpeditionsTable(allRows) {
             }
         } else {
             row.cmd := ""
+            row.widUrl := ""
+            row.charUrl := ""
+            row.wid.SetFont("s9 Norm", "Segoe UI")
+            row.name.SetFont("s9 Bold", "Segoe UI")
+
             row.wid.Text := "—"
             row.name.Text := ""
             row.type.Text := ""
@@ -2561,6 +2631,16 @@ RenderExpeditionsTable(allRows) {
             row.bg.Opt("Background" row.defaultBg)
             row.wid.Opt("c999999")
         }
+
+        ; Wymuszenie natychmiastowego odmalowania tła wiersza i etykiet
+        row.bg.Text := ""
+        row.bg.Redraw()
+        row.wid.Redraw()
+        row.name.Redraw()
+        row.type.Redraw()
+        row.dur.Redraw()
+        row.rem.Redraw()
+        row.end.Redraw()
     }
 }
 
@@ -2687,9 +2767,16 @@ ParseAllExpeditionsFromApi(jsonText) {
         if !RegExMatch(cardObj, '"id"\s*:\s*(\d+)', &mCardId)
             continue
 
+        cardId := mCardId[1]
+        widUrl := "https://alter.sanakan.pl/card/" cardId
+
+        rawCharUrl := ExtractJsonStringValue(cardObj, "characterUrl")
+        rawCharId  := ExtractJsonNumberOrStringValue(cardObj, "character")
+        charUrl := NormalizeShindenCharacterUrl(rawCharUrl, rawCharId)
+
         charName := ExtractJsonStringValue(cardObj, "name")
         if (charName = "")
-            charName := "Karta #" mCardId[1]
+            charName := "Karta #" cardId
 
         rawExpType := ExtractJsonStringValue(itemObj, "type")
         if (rawExpType = "")
@@ -2697,13 +2784,14 @@ ParseAllExpeditionsFromApi(jsonText) {
 
         startTimeStr := mStart[1]
         maxMinutes := Number(mMax[1])
-        cardId := mCardId[1]
 
         timing := AnalyzeExpeditionTiming(startTimeStr, maxMinutes)
         if !IsObject(timing)
             continue
 
         allRows.Push({
+            widUrl: widUrl,
+            charUrl: charUrl,
             wid: cardId,
             name: charName,
             type: FormatExpeditionType(rawExpType),
