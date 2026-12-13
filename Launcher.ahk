@@ -2,8 +2,8 @@
 #SingleInstance Force
 
 
-WERSJA := "1.0.0"
-URL_SKRYPTU := "https://raw.githubusercontent.com/TwojNick/TwojeRepo/main/MojProgram.ahk"
+WERSJA := "1.0.1"
+URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; Wywołaj przy starcie (w tle lub przed pokazaniem GUI)
 SprawdzAktualizacje()
@@ -49,13 +49,28 @@ SprawdzAktualizacje() {
     }
 }
 
+; Sprzątanie kopii zapasowej po udanej aktualizacji
+if FileExist(A_ScriptFullPath ".bak")
+    try FileDelete(A_ScriptFullPath ".bak")
+
 ZaktualizujSkrypt(nowyKod) {
+    if (StrLen(nowyKod) < 100 || !InStr(nowyKod, "#Requires AutoHotkey")) {
+        MsgBox("Pobrany plik aktualizacji jest niekompletny. Aktualizacja przerwana.", "Błąd", "Iconx")
+        return
+    }
+
+    plikTmp := A_ScriptFullPath ".tmp"
+    plikBak := A_ScriptFullPath ".bak"
+
     try {
-        ; Zapisujemy pobrany kod bezpośrednio w miejsce obecnego pliku .ahk (z kodowaniem UTF-8)
-        FileOpen(A_ScriptFullPath, "w", "UTF-8").Write(nowyKod)
-        
+        if FileExist(plikTmp)
+            FileDelete(plikTmp)
+        FileOpen(plikTmp, "w", "UTF-8").Write(nowyKod)
+        FileCopy(A_ScriptFullPath, plikBak, true)
+        FileMove(plikTmp, A_ScriptFullPath, true)
+
         MsgBox("Aktualizacja zakończona sukcesem! Program zostanie uruchomiony ponownie.", "Gotowe", "Iconi")
-        Reload() ; Restartuje skrypt, wczytując już nowy kod
+        Reload()
     } catch as err {
         MsgBox("Nie udało się zapisać aktualizacji:`n" err.Message, "Błąd", "Iconx")
     }
@@ -695,7 +710,7 @@ NormalizeHexColor(hexStr, fallback := "#9B30FF") {
 }
 
 ResolveAvatarUserId() {
-    global wyp, profileUsername
+    global wyp
     rawInput := ""
     try {
         if IsObject(wyp) && wyp.Has("urlInput")
@@ -708,8 +723,8 @@ ResolveAvatarUserId() {
     if (userId != "")
         return userId
 
-    iniUserId := ReadIniInt("Expeditions", "UserId", 728293)
-    return (iniUserId > 0) ? String(iniUserId) : "728293"
+    iniUserId := ReadIniInt("Expeditions", "UserId", 0)
+    return (iniUserId > 0) ? String(iniUserId) : ""
 }
 
 BuildShindenAvatarUrl(userId) {
@@ -1415,6 +1430,20 @@ btnOpenWyprawy := launcherGui.Add(
 )
 btnOpenWyprawy.OnEvent("Click", (*) => SwitchWindow("WYPRAWY"))
 
+; --- Znak wodny z numerem wersji w lewym dolnym rogu ---
+expandBtnW := 34
+expandBtnH := 24
+expandBtnX := 18 + panelW - expandBtnW
+expandBtnY := wypY + wypH + 10
+
+launcherGui.SetFont("s8 Norm", "Segoe UI")
+launcher["versionWatermark"] := launcherGui.Add(
+    "Text",
+    "xm y" (expandBtnY + 5) " w120 h18 cB0B5BC BackgroundTrans",
+    "v" WERSJA
+)
+launcherGui.SetFont("s10 Norm", "Segoe UI")
+
 ; --- Strzałka >> w prawym dolnym rogu głównego okna ---
 expandBtnW := 34
 expandBtnH := 24
@@ -1558,7 +1587,7 @@ chkY += 30
 sss["noHotChoco"] := sssGui.Add("CheckBox", "xm y" chkY, "nie mam gorącej czekolady")
 RegisterControlTooltip(
     sss["noHotChoco"],
-    "zamiast gorącej czekolady kożystamy tylko z mleko truskawkowego"
+    "zamiast gorącej czekolady korzystamy tylko z mleko truskawkowego"
 )
 
 sss["startBtn"] := sssGui.Add("Button", "xm y+20 w" halfBtnW " h30 Default", "Uruchom")
@@ -1596,7 +1625,7 @@ resHalfBtnW := (resContentW - resHalfGap) // 2
 res["noHotChoco"] := resGui.Add("CheckBox", "xm y+16", "nie mam gorącej czekolady")
 RegisterControlTooltip(
     res["noHotChoco"],
-    "zamiast gorącej czekolady kożystamy tylko z mleko truskawkowego"
+    "zamiast gorącej czekolady korzystamy tylko z mleko truskawkowego"
 )
 
 res["startBtn"] := resGui.Add("Button", "xm y+20 w" resHalfBtnW " h30 Default", "Uruchom")
