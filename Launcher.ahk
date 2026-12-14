@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.2.1"
+WERSJA := "1.2.3"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -709,9 +709,9 @@ SprawdzAktualizacje() {
             zdalnaWersja := dopasowanie[1]
 
             if (VerCompare(zdalnaWersja, WERSJA) > 0) {
-                opisZmian := PobierzOpisOstatniegoPusha()
-                if ShowUpdateAvailableDialog(zdalnaWersja, WERSJA, opisZmian)
-                    ZaktualizujSkrypt(nowyKod)
+                zalegleZmiany := PobierzZmianyMiedzyWersjami(WERSJA, zdalnaWersja)
+                if ShowUpdateAvailableDialog(zdalnaWersja, WERSJA, zalegleZmiany)
+                    ZaktualizujSkrypt(nowyKod, WERSJA, zdalnaWersja)
             }
         }
     } catch {
@@ -842,7 +842,136 @@ PobierzOpisOstatniegoPusha() {
     return "Brak szczegółowego opisu zmian (nie udało się połączyć z GitHub API)."
 }
 
-ShowUpdateAvailableDialog(newVer, curVer, changelogText) {
+PobierzZmianyMiedzyWersjami(fromVer, toVer, maxCommits := 30) {
+    matched := []
+    try {
+        commits := FetchGithubCommits(maxCommits)
+        for _, c in commits {
+            if (c.version != "") {
+                ; Bierzemy commity nowsze niż posiadana wersja i nie nowsze niż docelowa
+                if ((fromVer = "" || VerCompare(c.version, fromVer) > 0)
+                 && (toVer = ""   || VerCompare(c.version, toVer) <= 0)) {
+                    matched.Push(c)
+                }
+            }
+        }
+
+        ; Jeśli nie udało się dopasować po numerze WERSJA (np. commit bez podbicia numeru), weź ostatni
+        if (matched.Length = 0 && commits.Length > 0)
+            matched.Push(commits[1])
+    } catch {
+    }
+    return matched
+}
+
+RenderCommitsRangeToRichEdit(hwnd, commitsList, fallbackText := "") {
+    if !DllCall("IsWindow", "Ptr", hwnd)
+        return
+
+    t := GetTheme()
+    SendMessage(0x0443, 0, t.reBgBgr, hwnd)
+    DllCall("SetWindowTextW", "Ptr", hwnd, "Str", "")
+
+    cDark := t.reTextBgr
+    cBlue := t.reBlueBgr
+    cGray := t.reGrayBgr
+
+    if (!IsObject(commitsList) || commitsList.Length = 0) {
+        msg := (fallbackText != "")
+            ? fallbackText
+            : "Brak szczegółowego opisu zmian (nie udało się połączyć z GitHub API)."
+        AppendStyledRun(hwnd, msg, cDark, false, false, false, false)
+        FinalizeRichEditTop(hwnd)
+        return
+    }
+
+    for idx, c in commitsList {
+        if (idx > 1)
+            AppendStyledRun(hwnd, "`r`n`r`n", cDark)
+
+        verLabel := (c.version != "") ? ("v" c.version) : "Aktualizacja"
+        AppendStyledRun(hwnd, verLabel, cBlue, true, false, false, false)
+
+        if (c.date != "")
+            AppendStyledRun(hwnd, "  •  " c.date, cGray, false, false, false, false)
+
+        msgFormatted := RegExReplace(c.message, "\r?\n", "`r`n    ")
+        AppendStyledRun(hwnd, "`r`n    " msgFormatted, cDark, false, false, false, false)
+    }
+
+    FinalizeRichEditTop(hwnd)
+}
+
+CheckAndShowPostUpdateNotes() {
+    global WERSJA, configIniPath, launcherGui, iconPath
+
+    EnsureConfigDir()
+    fromVer := ""
+    toVer   := ""
+    lastKnownVer := ""
+
+    try {
+        fromVer := Trim(String(IniRead(configIniPath, "Update", "PendingFromVer", "")))
+        toVer   := Trim(String(IniRead(configIniPath, "Update", "PendingToVer", "")))
+        lastKnownVer := Trim(String(IniRead(configIniPath, "Update", "LastKnownVersion", "")))
+    }
+
+    ; Zawsze zapisz bieżącą wersję jako ostatnio uruchomioną
+    try IniWrite(WERSJA, configIniPath, "Update", "LastKnownVersion")
+
+    ; Wyczyść jednorazowe flagi aktualizacji
+    if (fromVer != "" || toVer != "") {
+        try IniWrite("", configIniPath, "Update", "PendingFromVer")
+        try IniWrite("", configIniPath, "Update", "PendingToVer")
+    }
+
+    ; Obsługa także ręcznej podmiany pliku (gdy LastKnownVersion < WERSJA, a nie było flagi z auto-aktualizacji)
+    if (toVer = "" && lastKnownVer != "" && VerCompare(WERSJA, lastKnownVer) > 0) {
+        fromVer := lastKnownVer
+        toVer   := WERSJA
+    }
+
+    if (toVer = "" || VerCompare(WERSJA, toVer) < 0)
+        return
+
+    theme := GetTheme()
+    commitsRange := PobierzZmianyMiedzyWersjami(fromVer, WERSJA)
+
+    postGui := Gui("+AlwaysOnTop +Owner" launcherGui.Hwnd, "Zaktualizowano do wersji v" WERSJA)
+    postGui.SetFont("s10", "Segoe UI")
+    postGui.MarginX := 16
+    postGui.MarginY := 14
+    ApplyWindowIcon(postGui, iconPath)
+
+    postGui.SetFont("s11 Bold", "Segoe UI")
+    postGui.Add("Text", "xm ym w480", "Zaktualizowano aplikację do wersji v" WERSJA "!")
+    postGui.SetFont("s9.5 Norm", "Segoe UI")
+
+    subText := (fromVer != "" && fromVer != WERSJA)
+        ? ("Zaktualizowano z wersji v" fromVer " → v" WERSJA " (liczba zmian po drodze: " commitsRange.Length "):")
+        : "Oto lista wprowadzonych zmian:"
+    MarkCustomThemed(postGui.Add("Text", "xm y+4 w480 c" theme.mutedText, subText))
+
+    reNotes := postGui.Add("Custom", "ClassRichEdit50W xm y+10 w480 h220 +ReadOnly +VScroll -Tabstop +0x4 +0x1000 +0x0040")
+    RenderCommitsRangeToRichEdit(reNotes.Hwnd, commitsRange)
+
+    btnChangelog := postGui.Add("Button", "xm y+14 w235 h34", "Pełna historia zmian")
+    btnOk        := postGui.Add("Button", "x+10 yp w235 h34 +Default", "Super, dzięki!")
+
+    ApplyThemeToGui(postGui, theme)
+
+    reNotes.OnCommand(0x0100, (*) => LockStaticTextBox(reNotes.Hwnd, btnOk.Hwnd))
+    btnChangelog.OnEvent("Click", (*) => (postGui.Destroy(), ShowChangelogWindow()))
+    btnOk.OnEvent("Click", (*) => postGui.Destroy())
+    postGui.OnEvent("Close", (*) => postGui.Destroy())
+
+    postGui.Show("AutoSize Center")
+    FinalizeRichEditTop(reNotes.Hwnd)
+    LockStaticTextBox(reNotes.Hwnd, btnOk.Hwnd)
+    btnOk.Focus()
+}
+
+ShowUpdateAvailableDialog(newVer, curVer, commitsOrText) {
     global iconPath
     theme := GetTheme()
 
@@ -854,27 +983,29 @@ ShowUpdateAvailableDialog(newVer, curVer, changelogText) {
     ApplyWindowIcon(updGui, iconPath)
 
     updGui.SetFont("s11 Bold", "Segoe UI")
-    updGui.Add("Text", "xm ym w440", "Dostępna jest nowa wersja programu (" newVer ")")
+    updGui.Add("Text", "xm ym w460", "Dostępna jest nowa wersja programu (" newVer ")")
     updGui.SetFont("s9.5 Norm", "Segoe UI")
-    MarkCustomThemed(updGui.Add("Text", "xm y+4 w440 c" theme.mutedText, "Twoja obecna wersja to: " curVer))
+    MarkCustomThemed(updGui.Add("Text", "xm y+4 w460 c" theme.mutedText, "Twoja obecna wersja to: " curVer))
 
     updGui.SetFont("s10 Bold", "Segoe UI")
-    updGui.Add("Text", "xm y+12 w440", "Opis zmian z ostatniego pusha:")
+    countInfo := IsObject(commitsOrText) ? (" (" commitsOrText.Length "):") : ":"
+    updGui.Add("Text", "xm y+12 w460", "Co nowego od Twojej wersji" countInfo)
     updGui.SetFont("s9.5 Norm", "Segoe UI")
 
-    reNotes := updGui.Add("Custom", "ClassRichEdit50W xm y+6 w440 h140 +ReadOnly +VScroll -Tabstop +0x4 +0x1000 +0x0040")
-    SendMessage(0x0443, 0, theme.reBgBgr, reNotes.Hwnd)
-    DllCall("SetWindowTextW", "Ptr", reNotes.Hwnd, "Str", "")
-    AppendStyledRun(reNotes.Hwnd, changelogText, theme.reTextBgr)
+    reNotes := updGui.Add("Custom", "ClassRichEdit50W xm y+6 w460 h180 +ReadOnly +VScroll -Tabstop +0x4 +0x1000 +0x0040")
+    if IsObject(commitsOrText)
+        RenderCommitsRangeToRichEdit(reNotes.Hwnd, commitsOrText)
+    else
+        RenderCommitsRangeToRichEdit(reNotes.Hwnd, [], String(commitsOrText))
 
-    updGui.Add("Text", "xm y+12 w440", "Czy chcesz zaktualizować i zrestartować program teraz?")
+    updGui.Add("Text", "xm y+12 w460", "Czy chcesz zaktualizować i zrestartować program teraz?")
 
-    btnYes := updGui.Add("Button", "xm y+12 w215 h34 +Default", "Tak, aktualizuj")
-    btnNo  := updGui.Add("Button", "x+10 yp w215 h34", "Później")
+    btnYes := updGui.Add("Button", "xm y+12 w225 h34 +Default", "Tak, aktualizuj")
+    btnNo  := updGui.Add("Button", "x+10 yp w225 h34", "Później")
 
     ApplyThemeToGui(updGui, theme)
 
-    reNotes.OnEvent("Focus", (*) => LockStaticTextBox(reNotes.Hwnd, btnYes.Hwnd))
+    reNotes.OnCommand(0x0100, (*) => LockStaticTextBox(reNotes.Hwnd, btnYes.Hwnd))
     btnYes.OnEvent("Click", (*) => (userAccepted := true, updGui.Destroy()))
     btnNo.OnEvent("Click", (*) => updGui.Destroy())
     updGui.OnEvent("Close", (*) => updGui.Destroy())
@@ -1023,7 +1154,7 @@ ApplyWindowIcon(guiObj, icoFile) {
 if FileExist(A_ScriptFullPath ".bak")
     try FileDelete(A_ScriptFullPath ".bak")
 
-ZaktualizujSkrypt(nowyKod) {
+ZaktualizujSkrypt(nowyKod, staraWersja := "", nowaWersja := "") {
     if (StrLen(nowyKod) < 100 || !InStr(nowyKod, "#Requires AutoHotkey")) {
         MsgBox("Pobrany plik aktualizacji jest niekompletny. Aktualizacja przerwana.", "Błąd", "Iconx")
         return
@@ -1039,12 +1170,17 @@ ZaktualizujSkrypt(nowyKod) {
         FileCopy(A_ScriptFullPath, plikBak, true)
         FileMove(plikTmp, A_ScriptFullPath, true)
 
-        MsgBox("Aktualizacja zakończona sukcesem! Program zostanie uruchomiony ponownie.", "Gotowe", "Iconi")
+        if (nowaWersja != "") {
+            WriteIniStr("Update", "PendingFromVer", staraWersja)
+            WriteIniStr("Update", "PendingToVer", nowaWersja)
+        }
+
         Reload()
     } catch as err {
         MsgBox("Nie udało się zapisać aktualizacji:`n" err.Message, "Błąd", "Iconx")
     }
 }
+
 
 if !DllCall("LoadLibrary", "Str", "Msftedit.dll", "Ptr") {
     MsgBox("Nie udało się załadować biblioteki Msftedit.dll.", "Błąd", "Icon!")
@@ -3191,6 +3327,7 @@ ApplyWindowIcon(wypGui, iconPath)
 
 SwitchWindow("LAUNCHER")
 CheckAndPromptFirstRunSetup()
+CheckAndShowPostUpdateNotes()
 
 SetTimer(RunInitialBgExpCheck, -500)
 SetTimer(BackgroundExpeditionCheck, 60000)
