@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.2.0"
+WERSJA := "1.2.1"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -564,10 +564,10 @@ ApplyThemeToGui(guiObj, theme := "") {
                 try DllCall("uxtheme\SetWindowTheme", "Ptr", ctrl.Hwnd, "Str", theme.isDark ? "DarkMode_Explorer" : "", "Ptr", 0)
             }
         } else if (ctrlType = "Edit") {
-			try ctrl.Opt("Background" theme.inputBg)
-			try ctrl.SetFont("c" theme.text)
-			try DllCall("uxtheme\SetWindowTheme", "Ptr", ctrl.Hwnd, "Str", theme.isDark ? "DarkMode_Explorer" : "", "Ptr", 0)
-			SyncSinglePlaceholder(ctrl.Hwnd)
+            try ctrl.Opt("Background" theme.inputBg)
+            try ctrl.SetFont("c" theme.text)
+            try DllCall("uxtheme\SetWindowTheme", "Ptr", ctrl.Hwnd, "Str", theme.isDark ? "DarkMode_Explorer" : "", "Ptr", 0)
+            SyncSinglePlaceholder(ctrl.Hwnd)
         } else if (ctrlType = "DropDownList" || ctrlType = "ComboBox") {
             try ctrl.SetFont("c" theme.text)
             try DllCall("uxtheme\SetWindowTheme", "Ptr", ctrl.Hwnd, "Str", theme.isDark ? "DarkMode_CFD" : "", "Ptr", 0)
@@ -591,6 +591,8 @@ ApplyThemeToGui(guiObj, theme := "") {
         }
         try ctrl.Redraw()
     }
+
+    SyncThemedMenuBar(guiObj)
     try DllCall("RedrawWindow", "Ptr", guiObj.Hwnd, "Ptr", 0, "Ptr", 0, "UInt", 0x0085)
 }
 
@@ -2302,7 +2304,7 @@ RenderFavoriteButtons() {
     showDrawer := launcherExpanded ? true : false
     showEditCtrls := (showDrawer && favEditMode)
 
-    maxRowRight := drawerX + drawerW - 10
+    maxRowRight := drawerX + drawerW - 12
     editControlsTotalW := moveW * 2 + delW + delGap * 3
     mainBtnW := favEditMode ? (favInnerW - editControlsTotalW) : favInnerW
     if (mainBtnW < 80)
@@ -2321,7 +2323,7 @@ RenderFavoriteButtons() {
     for idx, row in favBtnControls {
         yPos := startY + (idx - 1) * (btnH + btnGap)
 
-        if (idx <= favItems.Length) {
+        if (idx <= favItems.Length && showDrawer) {
             item := favItems[idx]
             chClean := SanitizeChannelName(item.channel)
             if (chClean = "")
@@ -2329,7 +2331,7 @@ RenderFavoriteButtons() {
 
             row.btn.Text := item.label
             row.btn.Move(favInnerX, yPos, mainBtnW, btnH)
-            row.btn.Visible := showDrawer
+            row.btn.Visible := true
             RegisterControlTooltip(row.btn, item.cmd "  →  #" chClean)
 
             row.upBtn.Move(upBtnX, yPos, moveW, btnH)
@@ -2346,6 +2348,11 @@ RenderFavoriteButtons() {
             row.delBtn.Visible := showEditCtrls
             RegisterControlTooltip(row.delBtn, "Usuń przycisk: " item.label)
         } else {
+            row.btn.Move(18, yPos, 10, btnH)
+            row.upBtn.Move(18, yPos, 10, btnH)
+            row.downBtn.Move(18, yPos, 10, btnH)
+            row.delBtn.Move(18, yPos, 10, btnH)
+
             row.btn.Visible := false
             row.upBtn.Visible := false
             row.downBtn.Visible := false
@@ -2360,13 +2367,25 @@ RenderFavoriteButtons() {
     contentBottomY := startY + Max(1, favItems.Length) * (btnH + btnGap) + 26
     if launcher.Has("favPanelBg") {
         launcher["favPanelBg"].Opt("Background" theme.panelBg)
-        launcher["favPanelBg"].Move(drawerX, drawerY, drawerW, Max(drawerH, contentBottomY - drawerY))
+        if showDrawer {
+            launcher["favPanelBg"].Move(drawerX, drawerY, drawerW, Max(drawerH, contentBottomY - drawerY))
+            launcher["favPanelBg"].Visible := true
+        } else {
+            launcher["favPanelBg"].Move(18, drawerY, 10, 10)
+            launcher["favPanelBg"].Visible := false
+        }
     }
 
     statusY := startY + Max(1, favItems.Length) * (btnH + btnGap) + 4
     if launcher.Has("favModeStatus") {
         launcher["favModeStatus"].SetFont("c" theme.mutedText)
-        launcher["favModeStatus"].Move(favInnerX, statusY, favInnerW, 20)
+        if showDrawer {
+            launcher["favModeStatus"].Move(favInnerX, statusY, favInnerW, 20)
+            launcher["favModeStatus"].Visible := true
+        } else {
+            launcher["favModeStatus"].Move(18, statusY, 10, 20)
+            launcher["favModeStatus"].Visible := false
+        }
     }
 
     if IsObject(launcherGui) {
@@ -2422,7 +2441,7 @@ OnDeleteFavoriteSlotClick(slotIndex, *) {
 
     if IsObject(launcherGui) {
         launcherGui.GetPos(&curX, &curY)
-        launcherGui.Show("AutoSize x" curX " y" curY)
+        ShowLauncherWindow("x" curX " y" curY)
     }
 }
 
@@ -2514,7 +2533,7 @@ ToggleFavDrawerPin(*) {
 }
 
 SetLauncherDrawerVisible(visible) {
-    global launcher, favEditMode
+    global launcher, favEditMode, drawerX, drawerY, drawerW, drawerH, favInnerX, favInnerW
 
     if !IsObject(launcher)
         return
@@ -2527,9 +2546,28 @@ SetLauncherDrawerVisible(visible) {
             launcher["favModeStatus"].Text := ""
     }
 
-    for ctrlKey in ["favPanelBg", "favPanelTitle", "favPinBtn", "favEditBtn", "favAddBtn", "favModeStatus"] {
-        if launcher.Has(ctrlKey)
-            launcher[ctrlKey].Visible := visible
+    miniBtnW := 26
+    miniGap := 5
+    titleW := favInnerW - (miniBtnW * 3 + miniGap * 2 + 6)
+    pinBtnX := favInnerX + titleW + 6
+    editBtnX := pinBtnX + miniBtnW + miniGap
+    addBtnX := editBtnX + miniBtnW + miniGap
+
+    if launcher.Has("favPanelTitle") {
+        launcher["favPanelTitle"].Move(visible ? favInnerX : 18, drawerY + 11, visible ? titleW : 10, 22)
+        launcher["favPanelTitle"].Visible := visible
+    }
+    if launcher.Has("favPinBtn") {
+        launcher["favPinBtn"].Move(visible ? pinBtnX : 18, drawerY + 10)
+        launcher["favPinBtn"].Visible := visible
+    }
+    if launcher.Has("favEditBtn") {
+        launcher["favEditBtn"].Move(visible ? editBtnX : 18, drawerY + 10)
+        launcher["favEditBtn"].Visible := visible
+    }
+    if launcher.Has("favAddBtn") {
+        launcher["favAddBtn"].Move(visible ? addBtnX : 18, drawerY + 10)
+        launcher["favAddBtn"].Visible := visible
     }
 
     RenderFavoriteButtons()
@@ -2539,11 +2577,30 @@ SetLauncherDrawerVisible(visible) {
 }
 
 ShowLauncherWindow(posOpt := "Center") {
-    global launcherGui, launcherExpanded
+    global launcherGui, launcher, launcherExpanded, drawerX, drawerW, drawerY, drawerH
 
     ApplyLauncherHeaderAndStatsToUi()
     SetLauncherDrawerVisible(launcherExpanded)
-    launcherGui.Show("AutoSize " posOpt)
+
+    ; Dokładny wymiar obszaru klienta bez użycia AutoSize (które nigdy nie zmniejsza okna i dodaje margines przy każdym wywołaniu)
+    clientW := launcherExpanded ? (drawerX + drawerW + 18) : (18 + 376 + 18)
+
+    baseBottom := drawerY + drawerH + 16
+    if launcher.Has("expandBtn") {
+        launcher["expandBtn"].GetPos(, &ebY, , &ebH)
+        if (ebY + ebH + 16 > baseBottom)
+            baseBottom := ebY + ebH + 16
+    }
+
+    clientH := baseBottom
+    if (launcherExpanded && launcher.Has("favPanelBg")) {
+        launcher["favPanelBg"].GetPos(, &bgY, , &bgH)
+        if (bgY + bgH + 16 > clientH)
+            clientH := bgY + bgH + 16
+    }
+
+    launcherGui.Show("w" clientW " h" clientH " " posOpt)
+    SyncThemedMenuBar(launcherGui)
     SetTimer(() => RefreshLauncherProfileAndStats(false), -100)
 }
 
@@ -2554,8 +2611,7 @@ ToggleLauncherDrawer(*) {
     launcherExpanded := !launcherExpanded
 
     launcherGui.GetPos(&curX, &curY)
-    SetLauncherDrawerVisible(launcherExpanded)
-    launcherGui.Show("AutoSize x" curX " y" curY)
+    ShowLauncherWindow("x" curX " y" curY)
 }
 
 ToggleFavEditMode(*) {
@@ -2571,9 +2627,10 @@ ToggleFavEditMode(*) {
 
     if launcherExpanded && IsObject(launcherGui) {
         launcherGui.GetPos(&curX, &curY)
-        launcherGui.Show("AutoSize x" curX " y" curY)
+        ShowLauncherWindow("x" curX " y" curY)
     }
 }
+
 
 ; =====================================================================
 ; TWORZENIE WSZYSTKICH OKIEN (GUI)
@@ -2588,6 +2645,8 @@ global drawerY := 16
 global drawerH := 360
 global favInnerX := drawerX + 12
 global favInnerW := drawerW - 24
+global customMenuBars := Map()
+global hoveredMenuBarItemHwnd := 0
 
 InitLauncherGui()
 
@@ -2867,9 +2926,11 @@ InitLauncherGui() {
         "x" favInnerX " y" (drawerY + 80) " w" favInnerW " h20 c" theme.mutedText " BackgroundTrans Hidden",
         ""
     ))
-    RenderFavoriteButtons()
     launcherGui.SetFont("s10 Norm", "Segoe UI")
 
+    AttachThemedMenuBar(launcherGui)
+    drawerY += GetGuiMenuBarOffset(launcherGui)
+    RenderFavoriteButtons()
     ApplyThemeToGui(launcherGui, theme)
     launcherGui.OnEvent("Close", (*) => ExitApp())
     ApplyWindowIcon(launcherGui, iconPath)
@@ -2887,7 +2948,6 @@ OnSSSTagChkClick(*) {
 ; --- 2. OKNO: ULEPSZENIE DO SSS ---
 global sssGui := Gui(, "Ulepszanie kart do SSS")
 sssGui.SetFont("s10", "Segoe UI")
-sssGui.MenuBar := CreateSharedMenuBar()
 
 global sss := Map()
 rowTopY := 16
@@ -2940,6 +3000,7 @@ sss["startBtn"] := sssGui.Add("Button", "xm y+20 w" halfBtnW " h30 Default", "Ur
 sss["stopBtn"] := sssGui.Add("Button", "x+" halfGap " yp w" halfBtnW " h30 Disabled", "Zatrzymaj")
 sss["backBtn"] := sssGui.Add("Button", "xm y+10 w" contentW " h28", "← Powrót do menu głównego")
 
+AttachThemedMenuBar(sssGui)
 ApplyThemeToGui(sssGui)
 sss["startBtn"].OnEvent("Click", StartSSSMacro)
 sss["stopBtn"].OnEvent("Click", StopCurrentMacro)
@@ -2949,7 +3010,6 @@ sssGui.OnEvent("Close", (*) => ExitApp())
 ; --- 3. OKNO: RESTARTER ---
 global resGui := Gui(, "Restarter")
 resGui.SetFont("s10", "Segoe UI")
-resGui.MenuBar := CreateSharedMenuBar()
 
 global res := Map()
 resRowY := 16
@@ -2979,6 +3039,7 @@ res["startBtn"] := resGui.Add("Button", "xm y+20 w" resHalfBtnW " h30 Default", 
 res["stopBtn"] := resGui.Add("Button", "x+" resHalfGap " yp w" resHalfBtnW " h30 Disabled", "Zatrzymaj")
 res["backBtn"] := resGui.Add("Button", "xm y+10 w" resContentW " h28", "← Powrót do menu głównego")
 
+AttachThemedMenuBar(resGui)
 ApplyThemeToGui(resGui)
 res["startBtn"].OnEvent("Click", StartRestarterMacro)
 res["stopBtn"].OnEvent("Click", StopCurrentMacro)
@@ -3008,6 +3069,7 @@ fig["backBtn"] := figGui.Add("Button", "xm y+14 w" figMenuBtnW " h32", "← Menu
 fig["clearBtn"] := figGui.Add("Button", "x+" figBtnGap " yp w" figClearBtnW " h32", "Wyczyść")
 fig["nextBtn"] := figGui.Add("Button", "x+" figBtnGap " yp w" figNextBtnW " h32", "Dalej >>")
 
+AttachThemedMenuBar(figGui)
 ApplyThemeToGui(figGui)
 fig["backBtn"].OnEvent("Click", (*) => SwitchWindow("LAUNCHER"))
 fig["clearBtn"].OnEvent("Click", OnFigClearClick)
@@ -3030,7 +3092,6 @@ InitExpeditionsGui() {
 
     wypGui := Gui(, "Wyprawy — sprawdzanie i odbiór kart")
     wypGui.SetFont("s10", "Segoe UI")
-    wypGui.MenuBar := CreateSharedMenuBar()
     wypGui.MarginX := 16
     wypGui.MarginY := 14
 
@@ -3113,6 +3174,7 @@ InitExpeditionsGui() {
     wyp["stopBtn"] := wypGui.Add("Button", "x" tblX " y" bottomY " w160 h30 Disabled", "Zatrzymaj (F9)")
     wyp["backBtn"] := wypGui.Add("Button", "x+10 yp w" (wypTableW - 170) " h30", "← Powrót do menu głównego")
 
+    AttachThemedMenuBar(wypGui)
     ApplyThemeToGui(wypGui, theme)
     wyp["checkBtn"].OnEvent("Click", CheckExpeditionsAction)
     wyp["pullBtn"].OnEvent("Click", StartExpeditionsMacro)
@@ -3239,26 +3301,31 @@ SwitchWindow(target) {
 
     switch target {
         case "LAUNCHER":
-            launcherGui.MenuBar := CreateSharedMenuBar()
+            AttachThemedMenuBar(launcherGui)
             ShowLauncherWindow(posOpt)
+            SyncThemedMenuBar(launcherGui)
         case "SSS":
-            sssGui.MenuBar := CreateSharedMenuBar()
+            AttachThemedMenuBar(sssGui)
             RefreshSSSTagsFromProfile(false)
             sssGui.Show("AutoSize " posOpt)
+            SyncThemedMenuBar(sssGui)
             sss["startBtn"].Focus()
         case "RESTARTER":
-            resGui.MenuBar := CreateSharedMenuBar()
+            AttachThemedMenuBar(resGui)
             resGui.Show("AutoSize " posOpt)
+            SyncThemedMenuBar(resGui)
             res["startBtn"].Focus()
         case "FIGURKA":
-            figGui.MenuBar := CreateSharedMenuBar()
+            AttachThemedMenuBar(figGui)
             SyncFigInventoryEditor(RawInventoryText)
             figGui.Show("AutoSize " posOpt)
+            SyncThemedMenuBar(figGui)
             fig["clearBtn"].Focus()
         case "WYPRAWY":
-            wypGui.MenuBar := CreateSharedMenuBar()
+            AttachThemedMenuBar(wypGui)
             wyp["bgWatchChk"].Value := bgExpWatchEnabled ? 1 : 0
             wypGui.Show("AutoSize " posOpt)
+            SyncThemedMenuBar(wypGui)
             wyp["checkBtn"].Focus()
     }
 }
@@ -3296,22 +3363,183 @@ BackToMenu(*) {
 }
 
 ; =====================================================================
-; WSPÓLNE MENU GÓRNE I USTAWIENIA (ID / PROFIL / MOTYW)
+; WSPÓLNE MENU GÓRNE DOPASOWANE DO MOTYWU I USTAWIENIA (ID / PROFIL / MOTYW)
 ; =====================================================================
 
-CreateSharedMenuBar() {
+global customMenuBars := Map()
+global hoveredMenuBarItemHwnd := 0
+
+OnMessage(0x0200, OnCustomMenuBarMouseMove) ; WM_MOUSEMOVE
+
+GetGuiMenuBarOffset(guiObj) {
+    global customMenuBars
+    if IsObject(guiObj) && IsObject(customMenuBars) && customMenuBars.Has(guiObj.Hwnd) {
+        bar := customMenuBars[guiObj.Hwnd]
+        if IsObject(bar) && bar.HasProp("offset")
+            return bar.offset
+    }
+    return 0
+}
+
+OnCustomMenuBarMouseMove(wParam, lParam, msg, hwnd) {
+    global customMenuBars, hoveredMenuBarItemHwnd
+
+    if !IsObject(customMenuBars)
+        customMenuBars := Map()
+
+    MouseGetPos(, , , &ctrlHwnd, 2)
+    if (ctrlHwnd = hoveredMenuBarItemHwnd)
+        return
+
+    theme := GetTheme()
+
+    if (hoveredMenuBarItemHwnd != 0) {
+        for _, bar in customMenuBars {
+            if !IsObject(bar) || !bar.HasProp("items")
+                continue
+            for _, item in bar.items {
+                if (item.ctrl.Hwnd = hoveredMenuBarItemHwnd && DllCall("IsWindow", "Ptr", hoveredMenuBarItemHwnd)) {
+                    item.ctrl.Opt("Background" theme.panelBg)
+                    item.ctrl.SetFont("c" theme.text)
+                    item.ctrl.Redraw()
+                }
+            }
+        }
+        hoveredMenuBarItemHwnd := 0
+    }
+
+    if ctrlHwnd {
+        for _, bar in customMenuBars {
+            if !IsObject(bar) || !bar.HasProp("items")
+                continue
+            for _, item in bar.items {
+                if (item.ctrl.Hwnd = ctrlHwnd) {
+                    hoveredMenuBarItemHwnd := ctrlHwnd
+                    item.ctrl.Opt("Background" theme.btnHoverBg)
+                    item.ctrl.SetFont("c" theme.text)
+                    item.ctrl.Redraw()
+                    return
+                }
+            }
+        }
+    }
+}
+
+AttachThemedMenuBar(guiObj, topOffset := 28) {
+    global customMenuBars
+    if !IsObject(guiObj)
+        return
+
+    if !IsObject(customMenuBars)
+        customMenuBars := Map()
+
+    guiObj.MenuBar := ""
+
+    if guiObj.HasProp("_themedMenuBar") && IsObject(guiObj._themedMenuBar) {
+        customMenuBars[guiObj.Hwnd] := guiObj._themedMenuBar
+        return
+    }
+
+    theme := GetTheme()
+    barH := 26
+
+    ; Przesuń wszystkie dotychczasowe kontrolki okna w dół o topOffset
+    for ctrl in guiObj {
+        ctrl.GetPos(&cx, &cy)
+        ctrl.Move(, cy + topOffset)
+    }
+
+    ; Tworzymy pasek z małą szerokością początkową, aby nie rozpychał okna przed Show("AutoSize")
+    bgCtrl := MarkCustomThemed(guiObj.Add("Text", "x0 y0 w160 h" barH " Background" theme.panelBg, ""))
+    lineCtrl := MarkCustomThemed(guiObj.Add("Text", "x0 y" barH " w160 h1 Background" theme.btnBorder, ""))
+
+    guiObj.SetFont("s9.5 Norm", "Segoe UI")
+    btnSettings := MarkCustomThemed(guiObj.Add("Text", "x6 y0 w82 h" barH " Center +0x200 Background" theme.panelBg " c" theme.text, "Ustawienia"))
+    btnHelp     := MarkCustomThemed(guiObj.Add("Text", "x90 y0 w62 h" barH " Center +0x200 Background" theme.panelBg " c" theme.text, "Pomoc"))
+    guiObj.SetFont("s10 Norm", "Segoe UI")
+
+    btnSettings.OnEvent("Click", (*) => OpenThemedSettingsMenu(guiObj, btnSettings))
+    btnHelp.OnEvent("Click", (*) => OpenThemedHelpMenu(guiObj, btnHelp))
+
+    barData := {
+        bg: bgCtrl,
+        line: lineCtrl,
+        barH: barH,
+        offset: topOffset,
+        items: [
+            { ctrl: btnSettings },
+            { ctrl: btnHelp }
+        ]
+    }
+
+    guiObj._themedMenuBar := barData
+    customMenuBars[guiObj.Hwnd] := barData
+}
+
+SyncThemedMenuBar(guiObj) {
+    global customMenuBars
+    if !IsObject(guiObj)
+        return
+
+    bar := 0
+    if guiObj.HasProp("_themedMenuBar") && IsObject(guiObj._themedMenuBar) {
+        bar := guiObj._themedMenuBar
+        if IsObject(customMenuBars)
+            customMenuBars[guiObj.Hwnd] := bar
+    } else if IsObject(customMenuBars) && customMenuBars.Has(guiObj.Hwnd) {
+        bar := customMenuBars[guiObj.Hwnd]
+    }
+
+    if !IsObject(bar)
+        return
+
+    theme := GetTheme()
+
+    ; Pobierz rzeczywistą szerokość klienta po wyrenderowaniu okna
+    clientW := 0
+    try guiObj.GetClientPos(, , &clientW, )
+    if (!clientW || clientW < 152) {
+        rc := Buffer(16, 0)
+        if DllCall("user32\GetClientRect", "Ptr", guiObj.Hwnd, "Ptr", rc.Ptr)
+            clientW := NumGet(rc, 8, "Int")
+    }
+    if (!clientW || clientW < 152)
+        clientW := 152
+
+    bar.bg.Opt("Background" theme.panelBg)
+    bar.bg.Move(0, 0, clientW, bar.barH)
+    bar.bg.Visible := true
+    bar.bg.Redraw()
+
+    bar.line.Opt("Background" theme.btnBorder)
+    bar.line.Move(0, bar.barH, clientW, 1)
+    bar.line.Visible := true
+    bar.line.Redraw()
+
+    for _, item in bar.items {
+        item.ctrl.Opt("Background" theme.panelBg)
+        item.ctrl.SetFont("c" theme.text)
+        item.ctrl.Visible := true
+        item.ctrl.Redraw()
+    }
+}
+
+OpenThemedSettingsMenu(guiObj, anchorCtrl) {
     settingsMenu := Menu()
     settingsMenu.Add("ID przedmiotów", ShowSettings)
     settingsMenu.Add("Profil", ShowProfileSettings)
     settingsMenu.Add("Motyw", ShowThemeSettings)
 
+    anchorCtrl.GetPos(&ax, &ay, , &ah)
+    settingsMenu.Show(ax, ay + ah)
+}
+
+OpenThemedHelpMenu(guiObj, anchorCtrl) {
     helpMenu := Menu()
     helpMenu.Add("Changelog (historia zmian)", ShowChangelogWindow)
 
-    topMenuBar := MenuBar()
-    topMenuBar.Add("Ustawienia", settingsMenu)
-    topMenuBar.Add("Pomoc", helpMenu)
-    return topMenuBar
+    anchorCtrl.GetPos(&ax, &ay, , &ah)
+    helpMenu.Show(ax, ay + ah)
 }
 
 ShowThemeSettings(*) {
@@ -4964,7 +5192,7 @@ ShowFigStep2(*) {
 
     step2Gui := Gui(, "Kalkulator figurki — Krok 2/3: Wybór figurki")
     step2Gui.SetFont("s10", "Segoe UI")
-    step2Gui.MenuBar := CreateSharedMenuBar()
+    AttachThemedMenuBar(step2Gui)
     ApplyWindowIcon(step2Gui, iconPath)
 
     partCount := 0
@@ -5046,7 +5274,7 @@ ShowFigStep3(reportText, targetQual, genCmds, canBuildAll) {
     activeMode := "FIGURKA"
     step3Gui := Gui("+Resize", "Kalkulator figurki — Krok 3/3: Wynik (" QualityNames[targetQual] " " targetQual ")")
     step3Gui.SetFont("s10", "Segoe UI")
-    step3Gui.MenuBar := CreateSharedMenuBar()
+    AttachThemedMenuBar(step3Gui)
     ApplyWindowIcon(step3Gui, iconPath)
 
     step3Gui.Add("Text", "xm ym w660", "Raport budowy oraz lista komend dla bota (z uwzględnieniem zmian ID po wyzerowaniu sztuk):")
