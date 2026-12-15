@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.2.4"
+WERSJA := "1.2.5"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -3791,7 +3791,7 @@ BackToMenu(*) {
 ; WSPÓLNE MENU GÓRNE DOPASOWANE DO MOTYWU I USTAWIENIA (ID / PROFIL / MOTYW)
 ; =====================================================================
 
-global customMenuBars := Map()
+global customMenuBars 
 global hoveredMenuBarItemHwnd := 0
 
 OnMessage(0x0200, OnCustomMenuBarMouseMove) ; WM_MOUSEMOVE
@@ -3886,30 +3886,39 @@ AttachThemedMenuBar(guiObj, topOffset := 28) {
     theme := GetTheme()
     barH := 26
 
+    ; Przesuń wszystkie dotychczasowe kontrolki okna w dół o topOffset
     for ctrl in guiObj {
         ctrl.GetPos(&cx, &cy)
         ctrl.Move(, cy + topOffset)
     }
 
-    bgCtrl := MarkCustomThemed(guiObj.Add("Text", "x0 y0 w160 h" barH " Background" theme.panelBg, ""))
-    lineCtrl := MarkCustomThemed(guiObj.Add("Text", "x0 y" barH " w160 h1 Background" theme.btnBorder, ""))
-
-    guiObj.SetFont("s9.5 Norm", "Segoe UI")
-    btnSettings := MarkCustomThemed(guiObj.Add("Text", "x6 y0 w82 h" barH " Center +0x200 Background" theme.panelBg " c" theme.text, "Ustawienia"))
-    btnHelp     := MarkCustomThemed(guiObj.Add("Text", "x90 y0 w62 h" barH " Center +0x200 Background" theme.panelBg " c" theme.text, "Pomoc"))
+    guiObj.SetFont("s9 Norm", "Segoe UI")
+    btnProfile   := MarkCustomThemed(guiObj.Add("Text", "x0   y0 w56  h" barH " Center +0x200 Background" theme.panelBg " c" theme.text, "Profil"))
+    btnItems     := MarkCustomThemed(guiObj.Add("Text", "x56  y0 w110 h" barH " Center +0x200 Background" theme.panelBg " c" theme.text, "ID przedmiotów"))
+    btnTheme     := MarkCustomThemed(guiObj.Add("Text", "x166 y0 w60  h" barH " Center +0x200 Background" theme.panelBg " c" theme.text, "Motyw"))
+    btnChangelog := MarkCustomThemed(guiObj.Add("Text", "x226 y0 w78  h" barH " Center +0x200 Background" theme.panelBg " c" theme.text, "Changelog"))
     guiObj.SetFont("s10 Norm", "Segoe UI")
 
-    btnSettings.OnEvent("Click", (*) => OpenThemedSettingsMenu(guiObj, btnSettings))
-    btnHelp.OnEvent("Click", (*) => OpenThemedHelpMenu(guiObj, btnHelp))
+    ; Wypełniacz tła zaczyna się za ostatnim przyciskiem (x304) — nigdy nie zakrywa przycisków
+    bgCtrl   := MarkCustomThemed(guiObj.Add("Text", "x304 y0 w10 h" barH " Background" theme.panelBg, ""))
+    lineCtrl := MarkCustomThemed(guiObj.Add("Text", "x0 y" barH " w314 h1 Background" theme.btnBorder, ""))
+
+    btnProfile.OnEvent("Click", ShowProfileSettings)
+    btnItems.OnEvent("Click", ShowSettings)
+    btnTheme.OnEvent("Click", ShowThemeSettings)
+    btnChangelog.OnEvent("Click", ShowChangelogWindow)
 
     barData := {
         bg: bgCtrl,
         line: lineCtrl,
+        buttonsEndX: 304,
         barH: barH,
         offset: topOffset,
         items: [
-            { ctrl: btnSettings },
-            { ctrl: btnHelp }
+            { ctrl: btnProfile },
+            { ctrl: btnItems },
+            { ctrl: btnTheme },
+            { ctrl: btnChangelog }
         ]
     }
 
@@ -3938,17 +3947,18 @@ SyncThemedMenuBar(guiObj) {
 
     clientW := 0
     try guiObj.GetClientPos(, , &clientW, )
-    if (!clientW || clientW < 152) {
+    if (!clientW || clientW < bar.buttonsEndX) {
         rc := Buffer(16, 0)
         if DllCall("user32\GetClientRect", "Ptr", guiObj.Hwnd, "Ptr", rc.Ptr)
             clientW := NumGet(rc, 8, "Int")
     }
-    if (!clientW || clientW < 152)
-        clientW := 152
+    if (!clientW || clientW < bar.buttonsEndX)
+        clientW := bar.buttonsEndX
 
+    fillerW := Max(0, clientW - bar.buttonsEndX)
     bar.bg.Opt("Background" theme.panelBg)
-    bar.bg.Move(0, 0, clientW, bar.barH)
-    bar.bg.Visible := true
+    bar.bg.Move(bar.buttonsEndX, 0, fillerW, bar.barH)
+    bar.bg.Visible := (fillerW > 0)
     bar.bg.Redraw()
 
     bar.line.Opt("Background" theme.btnBorder)
@@ -3962,24 +3972,6 @@ SyncThemedMenuBar(guiObj) {
         item.ctrl.Visible := true
         item.ctrl.Redraw()
     }
-}
-
-OpenThemedSettingsMenu(guiObj, anchorCtrl) {
-    settingsMenu := Menu()
-    settingsMenu.Add("ID przedmiotów", ShowSettings)
-    settingsMenu.Add("Profil", ShowProfileSettings)
-    settingsMenu.Add("Motyw", ShowThemeSettings)
-
-    anchorCtrl.GetPos(&ax, &ay, , &ah)
-    settingsMenu.Show(ax, ay + ah)
-}
-
-OpenThemedHelpMenu(guiObj, anchorCtrl) {
-    helpMenu := Menu()
-    helpMenu.Add("Changelog (historia zmian)", ShowChangelogWindow)
-
-    anchorCtrl.GetPos(&ax, &ay, , &ah)
-    helpMenu.Show(ax, ay + ah)
 }
 
 ShowThemeSettings(*) {
