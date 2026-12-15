@@ -1,4 +1,5 @@
 # Sanakan Bot — AutoHotkey v2 Launcher & Automations
+![Wersja](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FMarcinJaracz%2FAHK-bot%2Fmain%2Fchangelog.json&query=%24%5B0%5D.version&prefix=v&label=wersja&color=blue)
 
 Zestaw narzędzi automatyzujących i interfejsów GUI napisany w **AutoHotkey v2.0** przeznaczony do wspomagania rozgrywki z botem **Sanakan** na Discordzie (z integracją API `alter.sanakan.pl` oraz zasobami `shinden.eu`).
 *Mówiąc prościej-wpisuje za ciebie komendy przy restartach czy skłądaniu figurki*
