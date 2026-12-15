@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.2.6"
+WERSJA := "1.2.7"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -1034,7 +1034,12 @@ ShowChangelogWindow(*) {
     global WERSJA, iconPath
     theme := GetTheme()
 
-    clGui := Gui("", "Changelog — Historia zmian (v" WERSJA ")")
+    parentGui := GetActiveParentGui()
+    ownerOpt := IsObject(parentGui) ? ("+Owner" parentGui.Hwnd) : ""
+
+    clGui := Gui(ownerOpt, "Changelog — Historia zmian (v" WERSJA ")")
+    clHwnd := clGui.Hwnd
+    closeModal := MakeModalDialog(clGui, parentGui)
     clGui.SetFont("s10", "Segoe UI")
     clGui.MarginX := 16
     clGui.MarginY := 14
@@ -1046,56 +1051,66 @@ ShowChangelogWindow(*) {
     txtSub := MarkCustomThemed(clGui.Add("Text", "xm y+4 w520 c" theme.mutedText, "Pobieranie listy zmian z GitHub..."))
 
     reLog := clGui.Add("Custom", "ClassRichEdit50W xm y+10 w520 h320 +ReadOnly +VScroll -Tabstop +0x4 +0x1000 +0x0040")
-    SendMessage(0x0443, 0, theme.reBgBgr, reLog.Hwnd)
+    reLogHwnd := reLog.Hwnd
+    SendMessage(0x0443, 0, theme.reBgBgr, reLogHwnd)
 
     btnRefresh := clGui.Add("Button", "xm y+12 w160 h32", "Odśwież")
     btnClose   := clGui.Add("Button", "x+10 yp w350 h32 +Default", "Zamknij")
+    btnCloseHwnd := btnClose.Hwnd
 
     ApplyThemeToGui(clGui, theme)
 
-    reLog.OnCommand(0x0100, (*) => LockStaticTextBox(reLog.Hwnd, btnClose.Hwnd))
+    reLog.OnCommand(0x0100, (*) => LockStaticTextBox(reLogHwnd, btnCloseHwnd))
 
     SetLogText(textVal) {
+        if !DllCall("IsWindow", "Ptr", reLogHwnd)
+            return
         t := GetTheme()
-        SendMessage(0x0443, 0, t.reBgBgr, reLog.Hwnd)
-        DllCall("SetWindowTextW", "Ptr", reLog.Hwnd, "Str", "")
-        AppendStyledRun(reLog.Hwnd, textVal, t.reTextBgr)
-        FinalizeRichEditTop(reLog.Hwnd)
-        LockStaticTextBox(reLog.Hwnd, btnClose.Hwnd)
+        SendMessage(0x0443, 0, t.reBgBgr, reLogHwnd)
+        DllCall("SetWindowTextW", "Ptr", reLogHwnd, "Str", "")
+        AppendStyledRun(reLogHwnd, textVal, t.reTextBgr)
+        FinalizeRichEditTop(reLogHwnd)
+        LockStaticTextBox(reLogHwnd, btnCloseHwnd)
     }
 
     RenderFormattedChangelog(commits) {
+        if !DllCall("IsWindow", "Ptr", reLogHwnd)
+            return
         t := GetTheme()
-        SendMessage(0x0443, 0, t.reBgBgr, reLog.Hwnd)
-        DllCall("SetWindowTextW", "Ptr", reLog.Hwnd, "Str", "")
+        SendMessage(0x0443, 0, t.reBgBgr, reLogHwnd)
+        DllCall("SetWindowTextW", "Ptr", reLogHwnd, "Str", "")
         cDark := t.reTextBgr
         cBlue := t.reBlueBgr
         cGray := t.reGrayBgr
 
         for idx, c in commits {
             if (idx > 1)
-                AppendStyledRun(reLog.Hwnd, "`r`n`r`n", cDark)
+                AppendStyledRun(reLogHwnd, "`r`n`r`n", cDark)
 
             verLabel := (c.version != "") ? ("v" c.version) : "Aktualizacja"
-            AppendStyledRun(reLog.Hwnd, verLabel, cBlue, true, false, false, false)
+            AppendStyledRun(reLogHwnd, verLabel, cBlue, true, false, false, false)
 
             if (c.date != "")
-                AppendStyledRun(reLog.Hwnd, "  •  " c.date, cGray, false, false, false, false)
+                AppendStyledRun(reLogHwnd, "  •  " c.date, cGray, false, false, false, false)
 
             msgFormatted := RegExReplace(c.message, "\r?\n", "`r`n    ")
-            AppendStyledRun(reLog.Hwnd, "`r`n    " msgFormatted, cDark, false, false, false, false)
+            AppendStyledRun(reLogHwnd, "`r`n    " msgFormatted, cDark, false, false, false, false)
         }
 
-        FinalizeRichEditTop(reLog.Hwnd)
-        LockStaticTextBox(reLog.Hwnd, btnClose.Hwnd)
+        FinalizeRichEditTop(reLogHwnd)
+        LockStaticTextBox(reLogHwnd, btnCloseHwnd)
     }
 
     LoadLog(*) {
+        if !DllCall("IsWindow", "Ptr", clHwnd)
+            return
         btnRefresh.Enabled := false
         txtSub.Text := "Pobieranie listy zmian z GitHub..."
         SetLogText("Ładowanie historii zmian...")
         try {
             commits := FetchGithubCommits(15)
+            if !DllCall("IsWindow", "Ptr", clHwnd)
+                return
             if (commits.Length = 0) {
                 SetLogText("Nie udało się pobrać listy zmian z GitHub API (brak połączenia lub limit zapytań).")
                 txtSub.Text := "Błąd pobierania danych."
@@ -1104,16 +1119,25 @@ ShowChangelogWindow(*) {
                 txtSub.Text := "Aktualna zainstalowana wersja: v" WERSJA "  |  Wyświetlono ostatnich zmian: " commits.Length
             }
         } catch as err {
-            SetLogText("Błąd: " err.Message)
-            txtSub.Text := "Nie udało się pobrać changeloga."
+            if DllCall("IsWindow", "Ptr", clHwnd) {
+                SetLogText("Błąd: " err.Message)
+                txtSub.Text := "Nie udało się pobrać changeloga."
+            }
         }
-        btnRefresh.Enabled := true
-        btnClose.Focus()
+        if DllCall("IsWindow", "Ptr", clHwnd) {
+            btnRefresh.Enabled := true
+            btnClose.Focus()
+        }
+    }
+
+    CloseChangelog(*) {
+        SetTimer(LoadLog, 0)
+        closeModal()
     }
 
     btnRefresh.OnEvent("Click", LoadLog)
-    btnClose.OnEvent("Click", (*) => clGui.Destroy())
-    clGui.OnEvent("Close", (*) => clGui.Destroy())
+    btnClose.OnEvent("Click", CloseChangelog)
+    clGui.OnEvent("Close", CloseChangelog)
 
     clGui.Show("AutoSize Center")
     btnClose.Focus()
@@ -1330,7 +1354,7 @@ AddModuleHeaderWithInfo(guiObj, titleText, guideKey, containerWidth := 460, topM
 }
 
 ShowModuleGuide(guideKey, parentGui := "") {
-    global ModuleGuides, iconPath, launcherGui
+    global ModuleGuides, iconPath
 
     if !ModuleGuides.Has(guideKey)
         return
@@ -1338,13 +1362,13 @@ ShowModuleGuide(guideKey, parentGui := "") {
     guide := ModuleGuides[guideKey]
     theme := GetTheme()
 
-    ownerOpt := ""
-    if IsObject(parentGui) && WinExist("ahk_id " parentGui.Hwnd)
-        ownerOpt := "+Owner" parentGui.Hwnd
-    else if IsObject(launcherGui) && WinExist("ahk_id " launcherGui.Hwnd)
-        ownerOpt := "+Owner" launcherGui.Hwnd
+    if !IsObject(parentGui)
+        parentGui := GetActiveParentGui()
+
+    ownerOpt := (IsObject(parentGui) && WinExist("ahk_id " parentGui.Hwnd)) ? ("+Owner" parentGui.Hwnd) : ""
 
     gGui := Gui(ownerOpt, guide.title)
+    closeModal := MakeModalDialog(gGui, parentGui)
     gGui.SetFont("s10", "Segoe UI")
     gGui.MarginX := 18
     gGui.MarginY := 16
@@ -1363,8 +1387,7 @@ ShowModuleGuide(guideKey, parentGui := "") {
     RenderModuleGuideToRichEdit(reGuide.Hwnd, guide)
 
     reGuide.OnCommand(0x0100, (*) => LockStaticTextBox(reGuide.Hwnd, btnClose.Hwnd))
-    btnClose.OnEvent("Click", (*) => gGui.Destroy())
-    gGui.OnEvent("Close", (*) => gGui.Destroy())
+    btnClose.OnEvent("Click", closeModal)
 
     gGui.Show("AutoSize Center")
     SetRichEditMargins(reGuide.Hwnd, 16, 16, 12, 12)
@@ -1694,6 +1717,37 @@ global FigureParts := [
 ; ZMIENNE STANU APLIKACJI I PROFILU / KAFELKÓW
 ; =====================================================================
 
+GetActiveParentGui() {
+    global launcherGui, sssGui, resGui, figGui, wypGui
+    for g in [launcherGui, sssGui, resGui, figGui, wypGui] {
+        if IsObject(g) && WinExist("ahk_id " g.Hwnd) && DllCall("IsWindowVisible", "Ptr", g.Hwnd)
+            return g
+    }
+    return ""
+}
+
+MakeModalDialog(childGui, parentGui := "") {
+    if !IsObject(parentGui)
+        parentGui := GetActiveParentGui()
+
+    if !IsObject(parentGui)
+        return () => childGui.Destroy()
+
+    parentGui.Opt("+Disabled")
+
+    closeModal(*) {
+        if IsObject(parentGui) && WinExist("ahk_id " parentGui.Hwnd) {
+            parentGui.Opt("-Disabled")
+            WinActivate("ahk_id " parentGui.Hwnd)
+        }
+        if IsObject(childGui) && WinExist("ahk_id " childGui.Hwnd)
+            childGui.Destroy()
+    }
+
+    childGui.OnEvent("Close", closeModal)
+    return closeModal
+}
+
 global activeMode := ""
 global running := false
 global sendCount := 0
@@ -1772,7 +1826,7 @@ FindChannelIndex(choices, channelName) {
 }
 
 ShowFavItemEditor(slotIndex := 0) {
-    global launcherGui, favItems, favChannels, favMaxItems
+    global launcherGui, favItems, favChannels, favMaxItems, iconPath
     theme := GetTheme()
 
     isEdit := (slotIndex >= 1 && slotIndex <= favItems.Length)
@@ -1790,9 +1844,11 @@ ShowFavItemEditor(slotIndex := 0) {
     selectedIdx := FindChannelIndex(favChannels, curChannel)
 
     editGui := Gui("+Owner" launcherGui.Hwnd, isEdit ? "Edytuj przycisk" : "Dodaj przycisk")
+    closeModal := MakeModalDialog(editGui, launcherGui)
     editGui.SetFont("s10", "Segoe UI")
     editGui.MarginX := 16
     editGui.MarginY := 14
+    ApplyWindowIcon(editGui, iconPath)
 
     editGui.Add("Text", "xm ym w95", "Etykieta:")
     edtLabel := editGui.Add("Edit", "x+8 yp-3 w230", curLabel)
@@ -1800,7 +1856,7 @@ ShowFavItemEditor(slotIndex := 0) {
 
     editGui.Add("Text", "xm y+14 w95", "Komenda:")
     edtCmd := editGui.Add("Edit", "x+8 yp-3 w230", curCmd)
-	SetEditPlaceholder(edtCmd, "np. s.misje t")
+    SetEditPlaceholder(edtCmd, "np. s.misje t")
 
     editGui.Add("Text", "xm y+14 w95", "Gdzie wysłać:")
     ddlChannel := editGui.Add("DropDownList", "x+8 yp-3 w230 Choose" selectedIdx, favChannels)
@@ -1811,15 +1867,15 @@ ShowFavItemEditor(slotIndex := 0) {
     ApplyThemeToGui(editGui, theme)
 
     btnSave.OnEvent("Click", OnSaveFavItem)
-    btnCancel.OnEvent("Click", (*) => editGui.Destroy())
-    editGui.OnEvent("Close", (*) => editGui.Destroy())
+    btnCancel.OnEvent("Click", closeModal)
+    editGui.OnEvent("Escape", closeModal)
 
     editGui.Show("AutoSize Center")
     edtLabel.Focus()
 
     OnSaveFavItem(*) {
         newLabel := Trim(GetRealEditValue(edtLabel))
-		newCmd := Trim(GetRealEditValue(edtCmd))
+        newCmd := Trim(GetRealEditValue(edtCmd))
         newCh := SanitizeChannelName(ddlChannel.Text)
 
         if (newCmd = "") {
@@ -1841,7 +1897,7 @@ ShowFavItemEditor(slotIndex := 0) {
             favItems.Push(entry)
 
         SaveFavoriteCommands()
-        editGui.Destroy()
+        closeModal()
         RenderFavoriteButtons()
     }
 }
@@ -3993,6 +4049,9 @@ SyncThemedMenuBar(guiObj) {
 ShowThemeSettings(*) {
     global ThemeOrder, Themes, currentThemeKey, iconPath
 
+    parentGui := GetActiveParentGui()
+    ownerOpt := IsObject(parentGui) ? ("+Owner" parentGui.Hwnd) : ""
+
     curTheme := GetTheme()
     themeNames := []
     selectedIdx := 1
@@ -4004,7 +4063,8 @@ ShowThemeSettings(*) {
             selectedIdx := idx
     }
 
-    thmGui := Gui("", "Ustawienia — Motyw kolorystyczny")
+    thmGui := Gui(ownerOpt, "Ustawienia — Motyw kolorystyczny")
+    closeModal := MakeModalDialog(thmGui, parentGui)
     thmGui.SetFont("s10", "Segoe UI")
     thmGui.MarginX := 16
     thmGui.MarginY := 14
@@ -4047,8 +4107,7 @@ ShowThemeSettings(*) {
 
     ddlTheme.OnEvent("Change", UpdatePreview)
     saveBtn.OnEvent("Click", SaveSelectedTheme)
-    cancelBtn.OnEvent("Click", (*) => thmGui.Destroy())
-    thmGui.OnEvent("Close", (*) => thmGui.Destroy())
+    cancelBtn.OnEvent("Click", closeModal)
 
     thmGui.Show("AutoSize Center")
     ddlTheme.Focus()
@@ -4060,7 +4119,7 @@ ShowThemeSettings(*) {
         WriteIniStr("Appearance", "Theme", chosenKey)
 
         RefreshAllWindowsTheme()
-        thmGui.Destroy()
+        closeModal()
 
         ToolTip("Zastosowano motyw: " Themes[chosenKey].name)
         SetTimer(() => ToolTip(), -1600)
@@ -4073,7 +4132,11 @@ ShowSettings(*) {
 
     theme := GetTheme()
 
-    settingsGui := Gui("", "Ustawienia przedmiotów")
+    parentGui := GetActiveParentGui()
+    ownerOpt := IsObject(parentGui) ? ("+Owner" parentGui.Hwnd) : ""
+
+    settingsGui := Gui(ownerOpt, "Ustawienia przedmiotów")
+    closeModal := MakeModalDialog(settingsGui, parentGui)
     settingsGui.SetFont("s10", "Segoe UI")
     ApplyWindowIcon(settingsGui, iconPath)
 
@@ -4103,14 +4166,14 @@ ShowSettings(*) {
 
     ApplyThemeToGui(settingsGui, theme)
 
-    saveBtn.OnEvent("Click", (*) => SaveItemSettings(inputs, settingsGui))
-    cancelBtn.OnEvent("Click", (*) => settingsGui.Destroy())
+    saveBtn.OnEvent("Click", (*) => SaveItemSettings(inputs, settingsGui, closeModal))
+    cancelBtn.OnEvent("Click", closeModal)
 
     settingsGui.Show()
     saveBtn.Focus()
 }
 
-SaveItemSettings(inputs, settingsGui) {
+SaveItemSettings(inputs, settingsGui, closeCallback := "") {
     global tortCzekoladowyID, wielkaFontannaID, pierscionekID, mlekoTruskawkoweID
     global goracaczekoladaID, bukietKwiatowID, tortIlosc
 
@@ -4147,17 +4210,24 @@ SaveItemSettings(inputs, settingsGui) {
     WriteIniInt("ItemIDs", "bukietKwiatowID", bukietKwiatowID)
 
     MsgBox("Ustawienia zostały zapisane w pliku config.ini.", "Zapisano", "Iconi Owner" settingsGui.Hwnd)
-    settingsGui.Destroy()
+    if IsObject(closeCallback)
+        closeCallback()
+    else
+        settingsGui.Destroy()
 }
 
 ShowProfileSettings(*) {
     global iconPath
     theme := GetTheme()
 
+    parentGui := GetActiveParentGui()
+    ownerOpt := IsObject(parentGui) ? ("+Owner" parentGui.Hwnd) : ""
+
     currentUrl := ReadExpProfileUrl()
     currentId := ExtractExpeditionUserId(currentUrl)
 
-    profGui := Gui("", "Ustawienia — Profil")
+    profGui := Gui(ownerOpt, "Ustawienia — Profil")
+    closeModal := MakeModalDialog(profGui, parentGui)
     profGui.SetFont("s10", "Segoe UI")
     profGui.MarginX := 16
     profGui.MarginY := 14
@@ -4176,8 +4246,7 @@ ShowProfileSettings(*) {
     ApplyThemeToGui(profGui, theme)
 
     saveBtn.OnEvent("Click", SaveProfileFromSettings)
-    cancelBtn.OnEvent("Click", (*) => profGui.Destroy())
-    profGui.OnEvent("Close", (*) => profGui.Destroy())
+    cancelBtn.OnEvent("Click", closeModal)
 
     profGui.Show("AutoSize Center")
     edtUrl.Focus()
@@ -4200,7 +4269,7 @@ ShowProfileSettings(*) {
         SaveExpProfileUrl(fullExpUrl)
 
         MsgBox("Zapisano profil (ID: " userId ") w pliku config.ini.", "Zapisano", "Iconi Owner" profGui.Hwnd)
-        profGui.Destroy()
+        closeModal()
 
         RefreshLauncherProfileAndStats(true)
         RefreshSSSTagsFromProfile(true)
