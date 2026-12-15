@@ -2753,9 +2753,12 @@ RenderFavoriteButtons() {
                 chClean := "komendy-1"
 
             row.btn.Text := item.label
-            row.btn.Move(favInnerX, yPos, mainBtnW, btnH)
-            row.btn.Visible := true
-            RegisterControlTooltip(row.btn, item.cmd "  →  #" chClean)
+			row.btn.Move(favInnerX, yPos, mainBtnW, btnH)
+			row.btn.Visible := true
+			if theme.isDark
+				try DllCall("uxtheme\SetWindowTheme", "Ptr", row.btn.Hwnd, "Str", "", "Str", "")
+			row.btn.Redraw()
+			RegisterControlTooltip(row.btn, item.cmd "  →  #" chClean)
 
             row.upBtn.Move(upBtnX, yPos, moveW, btnH)
             row.upBtn.Visible := showEditCtrls
@@ -3027,8 +3030,9 @@ ShowLauncherWindow(posOpt := "Center") {
             clientH := bgY + bgH + 16
     }
 
-    launcherGui.Show("w" clientW " h" clientH " " posOpt)
-    SyncThemedMenuBar(launcherGui)
+	launcherGui.Show("w" clientW " h" clientH " " posOpt)
+	ApplyThemeToGui(launcherGui, GetTheme())
+	SyncThemedMenuBar(launcherGui)	
     SetTimer(() => RefreshLauncherProfileAndStats(false), -100)
 }
 
@@ -5054,7 +5058,8 @@ RunExpeditionsMacro() {
         if !running
             break
 
-        if !SendToChannel("przygody", command)
+        needSwitch := (sendCount = 0)
+        if !SendToChannel("przygody", command, needSwitch)
             break
 
         sendCount++
@@ -6247,7 +6252,7 @@ StopCurrentMacro(*) {
     SetTimer(() => ToolTip(), -1500)
 }
 
-SendToChannel(channel, text) {
+SendToChannel(channel, text, switchChannel := true) {
     global running
     if !running
         return false
@@ -6262,18 +6267,22 @@ SendToChannel(channel, text) {
     if !WinWaitActive("ahk_exe Discord.exe", , 2)
         return false
 
-    Sleep(150)
-    Send("^k")
-    Sleep(250)
+    if switchChannel {
+        Sleep(150)
+        Send("^k")
+        Sleep(350)
 
-    A_Clipboard := ""
-    A_Clipboard := channel
-    if !ClipWait(1)
-        return false
-    Send("^v")
-    Sleep(450)
-    Send("{Enter}")
-    Sleep(350)
+        A_Clipboard := ""
+        A_Clipboard := channel
+        if !ClipWait(1)
+            return false
+        Send("^v")
+        Sleep(550)
+        Send("{Enter}")
+        Sleep(400)
+    } else {
+        Sleep(150)
+    }
 
     if !running
         return false
@@ -6283,7 +6292,7 @@ SendToChannel(channel, text) {
     if !ClipWait(1)
         return false
     Send("^v")
-    Sleep(150)
+    Sleep(200)
     Send("{Enter}")
     return true
 }
