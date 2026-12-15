@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.2.7"
+WERSJA := "1.2.8"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -669,6 +669,290 @@ RefreshAllPlaceholders() {
 }
 
 ; =====================================================================
+; SYSTEM CHANGELOGA (PLIK changelog.json + GRUPOWANIE PO WERSJI)
+; =====================================================================
+
+global URL_CHANGELOG := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/changelog.json"
+global localChangelogCachePath := A_AppData "\SanakanBot\changelog.json"
+global repoChangelogPath := A_ScriptDir "\changelog.json"
+
+Cl_ExtractJsonStringValue(jsonText, keyName) {
+    escapedKey := RegExReplace(keyName, "[.\\+*?\[\](){}^$|]", "\$0")
+    if RegExMatch(jsonText, '"' escapedKey '"\s*:\s*"((?:\\.|[^"\\])*)"', &m)
+        return m[1]
+    return ""
+}
+
+Cl_ExtractJsonArrayByKey(jsonText, keyName) {
+    escapedKey := RegExReplace(keyName, "[.\\+*?\[\](){}^$|]", "\$0")
+    if !RegExMatch(jsonText, '"' escapedKey '"\s*:\s*\[', &m)
+        return ""
+
+    startIdx := m.Pos + m.Len
+    depth := 1
+    inString := false
+    escapeNext := false
+    len := StrLen(jsonText)
+    pos := startIdx
+
+    while (pos <= len) {
+        ch := SubStr(jsonText, pos, 1)
+        if escapeNext {
+            escapeNext := false
+        } else if (ch = "\") {
+            if inString
+                escapeNext := true
+        } else if (ch = '"') {
+            inString := !inString
+        } else if !inString {
+            if (ch = "[")
+                depth += 1
+            else if (ch = "]") {
+                depth -= 1
+                if (depth = 0)
+                    return SubStr(jsonText, startIdx, pos - startIdx)
+            }
+        }
+        pos += 1
+    }
+    return ""
+}
+
+Cl_SplitTopLevelJsonObjects(arrayInnerText) {
+    objs := []
+    depth := 0
+    inString := false
+    escapeNext := false
+    objStart := 0
+    len := StrLen(arrayInnerText)
+    pos := 1
+
+    while (pos <= len) {
+        ch := SubStr(arrayInnerText, pos, 1)
+        if escapeNext {
+            escapeNext := false
+        } else if (ch = "\") {
+            if inString
+                escapeNext := true
+        } else if (ch = '"') {
+            inString := !inString
+        } else if !inString {
+            if (ch = "{") {
+                if (depth = 0)
+                    objStart := pos
+                depth += 1
+            } else if (ch = "}") {
+                depth -= 1
+                if (depth = 0 && objStart > 0) {
+                    objs.Push(SubStr(arrayInnerText, objStart, pos - objStart + 1))
+                    objStart := 0
+                }
+            }
+        }
+        pos += 1
+    }
+    return objs
+}
+
+EscapeJsonString(str) {
+    s := String(str)
+    s := StrReplace(s, "\", "\\")
+    s := StrReplace(s, '"', '\"')
+    s := StrReplace(s, "`r", "")
+    s := StrReplace(s, "`n", "\n")
+    s := StrReplace(s, "`t", "\t")
+    return s
+}
+
+ParseChangelogJson(jsonText) {
+    entries := []
+    if (Trim(String(jsonText)) = "")
+        return entries
+
+    for itemObj in Cl_SplitTopLevelJsonObjects(jsonText) {
+        ver := Trim(DecodeJsonEscapes(Cl_ExtractJsonStringValue(itemObj, "version")))
+        if (ver = "")
+            continue
+
+        dt := Trim(DecodeJsonEscapes(Cl_ExtractJsonStringValue(itemObj, "date")))
+        changesArrRaw := Cl_ExtractJsonArrayByKey(itemObj, "changes")
+        changes := []
+
+        if (changesArrRaw != "") {
+            pos := 1
+            while RegExMatch(changesArrRaw, '"((?:\\.|[^"\\])*)"', &m, pos) {
+                line := Trim(DecodeJsonEscapes(m[1]))
+                if (line != "")
+                    changes.Push(line)
+                pos := m.Pos + m.Len
+            }
+        }
+
+        if (changes.Length > 0) {
+            entries.Push({
+                version: ver,
+                date: dt,
+                changes: changes
+            })
+        }
+    }
+
+    n := entries.Length
+    loop n {
+        i := A_Index
+        loop (n - i) {
+            j := A_Index
+            if (VerCompare(entries[j].version, entries[j + 1].version) < 0) {
+                tmp := entries[j]
+                entries[j] := entries[j + 1]
+                entries[j + 1] := tmp
+            }
+        }
+    }
+
+    return entries
+}
+
+SerializeChangelogJson(entries) {
+    out := "[`r`n"
+    for idx, entry in entries {
+        out .= "  {`r`n"
+        out .= '    "version": "' EscapeJsonString(entry.version) '",`r`n'
+        out .= '    "date": "' EscapeJsonString(entry.date) '",`r`n'
+        out .= '    "changes": [`r`n'
+
+        for cIdx, chText in entry.changes {
+            comma := (cIdx < entry.changes.Length) ? "," : ""
+            out .= '      "' EscapeJsonString(chText) '"' comma "`r`n"
+        }
+
+        out .= "    ]`r`n"
+        entryComma := (idx < entries.Length) ? "," : ""
+        out .= "  }" entryComma "`r`n"
+    }
+    out .= "]`r`n"
+    return out
+}
+
+PushChangelog(changeText, targetVersion := "", customDate := "") {
+    global WERSJA, repoChangelogPath, localChangelogCachePath
+
+    cleanText := Trim(String(changeText))
+    if (cleanText = "")
+        return false
+
+    ver := (Trim(String(targetVersion)) != "") ? Trim(String(targetVersion)) : WERSJA
+    dt  := (Trim(String(customDate)) != "") ? Trim(String(customDate)) : FormatTime(A_Now, "dd.MM.yyyy")
+
+    entries := []
+    sourceFile := FileExist(repoChangelogPath) ? repoChangelogPath : (FileExist(localChangelogCachePath) ? localChangelogCachePath : "")
+    if (sourceFile != "") {
+        try {
+            rawJson := FileRead(sourceFile, "UTF-8")
+            entries := ParseChangelogJson(rawJson)
+        }
+    }
+
+    foundIdx := 0
+    for idx, entry in entries {
+        if (entry.version = ver) {
+            foundIdx := idx
+            break
+        }
+    }
+
+    if (foundIdx > 0) {
+        alreadyExists := false
+        for _, existingLine in entries[foundIdx].changes {
+            if (existingLine = cleanText) {
+                alreadyExists := true
+                break
+            }
+        }
+        if !alreadyExists
+            entries[foundIdx].changes.InsertAt(1, cleanText)
+        entries[foundIdx].date := dt
+    } else {
+        entries.InsertAt(1, {
+            version: ver,
+            date: dt,
+            changes: [cleanText]
+        })
+    }
+
+    entries := ParseChangelogJson(SerializeChangelogJson(entries))
+    finalJson := SerializeChangelogJson(entries)
+
+    try {
+        fRepo := FileOpen(repoChangelogPath, "w", "UTF-8-RAW")
+        fRepo.Write(finalJson)
+        fRepo.Close()
+    } catch as err {
+        MsgBox("Nie udało się zapisać pliku changelog.json w folderze skryptu:`n" err.Message, "Błąd zapisu", "Iconx")
+        return false
+    }
+
+    try {
+        EnsureConfigDir()
+        fCache := FileOpen(localChangelogCachePath, "w", "UTF-8-RAW")
+        fCache.Write(finalJson)
+        fCache.Close()
+    }
+
+    return true
+}
+
+LoadChangelogEntries(forceRemote := true) {
+    global URL_CHANGELOG, repoChangelogPath, localChangelogCachePath
+
+    jsonText := ""
+
+    if forceRemote {
+        try {
+            wh := ComObject("WinHttp.WinHttpRequest.5.1")
+            wh.SetTimeouts(4000, 4000, 7000, 7000)
+            wh.Open("GET", URL_CHANGELOG "?t=" A_TickCount, false)
+            wh.SetRequestHeader("Cache-Control", "no-cache, no-store, must-revalidate")
+            wh.SetRequestHeader("Pragma", "no-cache")
+            wh.SetRequestHeader("User-Agent", "SanakanBot-AHK-Updater")
+            wh.Send()
+
+            if (wh.Status = 200) {
+                stream := ComObject("ADODB.Stream")
+                stream.Type := 1
+                stream.Open()
+                stream.Write(wh.ResponseBody)
+                stream.Position := 0
+                stream.Type := 2
+                stream.Charset := "utf-8"
+                jsonText := stream.ReadText()
+                stream.Close()
+
+                if (Trim(jsonText) != "") {
+                    try {
+                        EnsureConfigDir()
+                        fCache := FileOpen(localChangelogCachePath, "w", "UTF-8-RAW")
+                        fCache.Write(jsonText)
+                        fCache.Close()
+                    }
+                }
+            }
+        } catch {
+        }
+    }
+
+    if (Trim(jsonText) = "") {
+        if FileExist(repoChangelogPath) {
+            try jsonText := FileRead(repoChangelogPath, "UTF-8")
+        } else if FileExist(localChangelogCachePath) {
+            try jsonText := FileRead(localChangelogCachePath, "UTF-8")
+        }
+    }
+
+    return ParseChangelogJson(jsonText)
+}
+
+; =====================================================================
 ; SPRAWDZANIE AKTUALIZACJI Z GITHUBA
 ; =====================================================================
 
@@ -709,16 +993,16 @@ SprawdzAktualizacje() {
             zdalnaWersja := dopasowanie[1]
 
             if (VerCompare(zdalnaWersja, WERSJA) > 0) {
-				zalegleZmiany := []
-				try {
-					zalegleZmiany := PobierzZmianyMiedzyWersjami(WERSJA, zdalnaWersja, 10)
-				} catch {
-					zalegleZmiany := "Dostępna jest nowa wersja v" zdalnaWersja " (nie udało się pobrać listy zmian z API)."
-				}
+                zalegleZmiany := []
+                try {
+                    zalegleZmiany := PobierzZmianyMiedzyWersjami(WERSJA, zdalnaWersja)
+                } catch {
+                    zalegleZmiany := "Dostępna jest nowa wersja v" zdalnaWersja " (nie udało się pobrać listy zmian)."
+                }
 
-				if ShowUpdateAvailableDialog(zdalnaWersja, WERSJA, zalegleZmiany)
-					ZaktualizujSkrypt(nowyKod, WERSJA, zdalnaWersja)
-			}
+                if ShowUpdateAvailableDialog(zdalnaWersja, WERSJA, zalegleZmiany)
+                    ZaktualizujSkrypt(nowyKod, WERSJA, zdalnaWersja)
+            }
         }
     } catch as err {
         MsgBox("Błąd sprawdzania aktualizacji: " err.Message)
@@ -743,133 +1027,29 @@ DecodeJsonEscapes(str) {
     return s
 }
 
-FetchGithubCommits(limit := 15) {
-    apiUrl := "https://api.github.com/repos/MarcinJaracz/AHK-bot/commits?per_page=" limit "&t=" A_TickCount
-    wh := ComObject("WinHttp.WinHttpRequest.5.1")
-    wh.SetTimeouts(4000, 4000, 7000, 7000)
-    wh.Open("GET", apiUrl, false)
-    wh.SetRequestHeader("Accept", "application/vnd.github+json")
-    wh.SetRequestHeader("User-Agent", "SanakanBot-AHK-Updater")
-    wh.Send()
-
-    if (wh.Status != 200)
-        return []
-
-    stream := ComObject("ADODB.Stream")
-    stream.Type := 1
-    stream.Open()
-    stream.Write(wh.ResponseBody)
-    stream.Position := 0
-    stream.Type := 2
-    stream.Charset := "utf-8"
-    jsonText := stream.ReadText()
-    stream.Close()
-
-    commits := []
-    for itemObj in SplitTopLevelJsonObjects(jsonText) {
-        sha := ExtractJsonStringValue(itemObj, "sha")
-
-        commitObj := ExtractJsonObjectByKey(itemObj, "commit")
-        if (commitObj = "")
-            continue
-
-        rawMsg := ExtractJsonStringValue(commitObj, "message")
-        msg := Trim(DecodeJsonEscapes(rawMsg))
-        if (msg = "")
-            continue
-
-        authorObj := ExtractJsonObjectByKey(commitObj, "author")
-        dateStr := (authorObj != "") ? ExtractJsonStringValue(authorObj, "date") : ""
-        formattedDate := ""
-        if RegExMatch(dateStr, "^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})", &d) {
-            formattedDate := d[3] "." d[2] "." d[1] " " d[4] ":" d[5]
-        }
-
-        ver := FetchScriptVersionAtCommit(sha)
-
-        commits.Push({
-            sha: sha,
-            version: ver,
-            date: formattedDate,
-            message: msg
-        })
-    }
-    return commits
-}
-
-FetchScriptVersionAtCommit(sha) {
-    static versionCache := Map()
-    cleanSha := Trim(String(sha))
-    if (cleanSha = "")
-        return ""
-
-    if versionCache.Has(cleanSha)
-        return versionCache[cleanSha]
-
-    rawUrl := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/" cleanSha "/Launcher.ahk"
-    try {
-        wh := ComObject("WinHttp.WinHttpRequest.5.1")
-        wh.SetTimeouts(3000, 3000, 5000, 5000)
-        wh.Open("GET", rawUrl, false)
-        wh.SetRequestHeader("User-Agent", "SanakanBot-AHK-Updater")
-        wh.Send()
-
-        if (wh.Status = 200) {
-            stream := ComObject("ADODB.Stream")
-            stream.Type := 1
-            stream.Open()
-            stream.Write(wh.ResponseBody)
-            stream.Position := 0
-            stream.Type := 2
-            stream.Charset := "utf-8"
-            txt := SubStr(stream.ReadText(), 1, 600)
-            stream.Close()
-
-            if RegExMatch(txt, 'WERSJA\s*:=\s*"([^"]+)"', &m) {
-                versionCache[cleanSha] := m[1]
-                return m[1]
-            }
-        }
-    } catch {
-    }
-
-    versionCache[cleanSha] := ""
-    return ""
-}
-
-PobierzOpisOstatniegoPusha() {
-    try {
-        commits := FetchGithubCommits(1)
-        if (commits.Length > 0) {
-            c := commits[1]
-            naglowek := (c.date != "") ? ("Ostatnia zmiana (" c.date "):`r`n") : "Co nowego:`r`n"
-            return naglowek . RegExReplace(c.message, "\r?\n", "`r`n")
-        }
-    }
-    return "Brak szczegółowego opisu zmian (nie udało się połączyć z GitHub API)."
-}
-
-PobierzZmianyMiedzyWersjami(fromVer, toVer, maxCommits := 30) {
+PobierzZmianyMiedzyWersjami(fromVer, toVer, maxVersions := 20) {
     matched := []
     try {
-        commits := FetchGithubCommits(maxCommits)
-        for _, c in commits {
-            if (c.version != "") {
-                if ((fromVer = "" || VerCompare(c.version, fromVer) > 0)
-                 && (toVer = ""   || VerCompare(c.version, toVer) <= 0)) {
-                    matched.Push(c)
+        allEntries := LoadChangelogEntries(true)
+        for _, entry in allEntries {
+            if (entry.version != "") {
+                if ((fromVer = "" || VerCompare(entry.version, fromVer) > 0)
+                 && (toVer = ""   || VerCompare(entry.version, toVer) <= 0)) {
+                    matched.Push(entry)
+                    if (matched.Length >= maxVersions)
+                        break
                 }
             }
         }
 
-        if (matched.Length = 0 && commits.Length > 0)
-            matched.Push(commits[1])
+        if (matched.Length = 0 && allEntries.Length > 0)
+            matched.Push(allEntries[1])
     } catch {
     }
     return matched
 }
 
-RenderCommitsRangeToRichEdit(hwnd, commitsList, fallbackText := "") {
+RenderGroupedChangelogToRichEdit(hwnd, versionEntries, fallbackText := "") {
     if !DllCall("IsWindow", "Ptr", hwnd)
         return
 
@@ -877,31 +1057,35 @@ RenderCommitsRangeToRichEdit(hwnd, commitsList, fallbackText := "") {
     SendMessage(0x0443, 0, t.reBgBgr, hwnd)
     DllCall("SetWindowTextW", "Ptr", hwnd, "Str", "")
 
-    cDark := t.reTextBgr
-    cBlue := t.reBlueBgr
-    cGray := t.reGrayBgr
+    cDark  := t.reTextBgr
+    cBlue  := t.reBlueBgr
+    cGray  := t.reGrayBgr
+    cGreen := t.reGreenBgr
 
-    if (!IsObject(commitsList) || commitsList.Length = 0) {
+    if (!IsObject(versionEntries) || versionEntries.Length = 0) {
         msg := (fallbackText != "")
             ? fallbackText
-            : "Brak szczegółowego opisu zmian (nie udało się połączyć z GitHub API)."
+            : "Brak szczegółowego opisu zmian (nie udało się odczytać pliku changelog.json)."
         AppendStyledRun(hwnd, msg, cDark, false, false, false, false)
         FinalizeRichEditTop(hwnd)
         return
     }
 
-    for idx, c in commitsList {
+    for idx, entry in versionEntries {
         if (idx > 1)
             AppendStyledRun(hwnd, "`r`n`r`n", cDark)
 
-        verLabel := (c.version != "") ? ("v" c.version) : "Aktualizacja"
+        verLabel := (entry.version != "") ? ("v" entry.version) : "Aktualizacja"
         AppendStyledRun(hwnd, verLabel, cBlue, true, false, false, false)
 
-        if (c.date != "")
-            AppendStyledRun(hwnd, "  •  " c.date, cGray, false, false, false, false)
+        if (entry.date != "")
+            AppendStyledRun(hwnd, "  •  " entry.date, cGray, false, false, false, false)
 
-        msgFormatted := RegExReplace(c.message, "\r?\n", "`r`n    ")
-        AppendStyledRun(hwnd, "`r`n    " msgFormatted, cDark, false, false, false, false)
+        for _, changeLine in entry.changes {
+            AppendStyledRun(hwnd, "`r`n    •  ", cGreen, true, false, false, false)
+            msgFormatted := RegExReplace(changeLine, "\r?\n", "`r`n       ")
+            AppendStyledRun(hwnd, msgFormatted, cDark, false, false, false, false)
+        }
     }
 
     FinalizeRichEditTop(hwnd)
@@ -937,7 +1121,11 @@ CheckAndShowPostUpdateNotes() {
         return
 
     theme := GetTheme()
-    commitsRange := PobierzZmianyMiedzyWersjami(fromVer, WERSJA)
+    versionRange := PobierzZmianyMiedzyWersjami(fromVer, WERSJA)
+
+    totalBulletCount := 0
+    for _, vEntry in versionRange
+        totalBulletCount += vEntry.changes.Length
 
     postGui := Gui("+AlwaysOnTop +Owner" launcherGui.Hwnd, "Zaktualizowano do wersji v" WERSJA)
     postGui.SetFont("s10", "Segoe UI")
@@ -950,12 +1138,13 @@ CheckAndShowPostUpdateNotes() {
     postGui.SetFont("s9.5 Norm", "Segoe UI")
 
     subText := (fromVer != "" && fromVer != WERSJA)
-        ? ("Zaktualizowano z wersji v" fromVer " → v" WERSJA " (liczba zmian po drodze: " commitsRange.Length "):")
+        ? ("Zaktualizowano z wersji v" fromVer " → v" WERSJA " (liczba zmian po drodze: " totalBulletCount "):")
         : "Oto lista wprowadzonych zmian:"
     MarkCustomThemed(postGui.Add("Text", "xm y+4 w480 c" theme.mutedText, subText))
 
     reNotes := postGui.Add("Custom", "ClassRichEdit50W xm y+10 w480 h220 +ReadOnly +VScroll -Tabstop +0x4 +0x1000 +0x0040")
-    RenderCommitsRangeToRichEdit(reNotes.Hwnd, commitsRange)
+    SetRichEditMargins(reNotes.Hwnd, 12, 12, 8, 8)
+    RenderGroupedChangelogToRichEdit(reNotes.Hwnd, versionRange)
 
     btnChangelog := postGui.Add("Button", "xm y+14 w235 h34", "Pełna historia zmian")
     btnOk        := postGui.Add("Button", "x+10 yp w235 h34 +Default", "Super, dzięki!")
@@ -973,7 +1162,7 @@ CheckAndShowPostUpdateNotes() {
     btnOk.Focus()
 }
 
-ShowUpdateAvailableDialog(newVer, curVer, commitsOrText) {
+ShowUpdateAvailableDialog(newVer, curVer, entriesOrText) {
     global iconPath
     theme := GetTheme()
 
@@ -990,15 +1179,21 @@ ShowUpdateAvailableDialog(newVer, curVer, commitsOrText) {
     MarkCustomThemed(updGui.Add("Text", "xm y+4 w460 c" theme.mutedText, "Twoja obecna wersja to: " curVer))
 
     updGui.SetFont("s10 Bold", "Segoe UI")
-    countInfo := IsObject(commitsOrText) ? (" (" commitsOrText.Length "):") : ":"
+    totalChanges := 0
+    if IsObject(entriesOrText) {
+        for _, e in entriesOrText
+            totalChanges += e.changes.Length
+    }
+    countInfo := IsObject(entriesOrText) ? (" (" totalChanges "):") : ":"
     updGui.Add("Text", "xm y+12 w460", "Co nowego od Twojej wersji" countInfo)
     updGui.SetFont("s9.5 Norm", "Segoe UI")
 
     reNotes := updGui.Add("Custom", "ClassRichEdit50W xm y+6 w460 h180 +ReadOnly +VScroll -Tabstop +0x4 +0x1000 +0x0040")
-    if IsObject(commitsOrText)
-        RenderCommitsRangeToRichEdit(reNotes.Hwnd, commitsOrText)
+    SetRichEditMargins(reNotes.Hwnd, 12, 12, 8, 8)
+    if IsObject(entriesOrText)
+        RenderGroupedChangelogToRichEdit(reNotes.Hwnd, entriesOrText)
     else
-        RenderCommitsRangeToRichEdit(reNotes.Hwnd, [], String(commitsOrText))
+        RenderGroupedChangelogToRichEdit(reNotes.Hwnd, [], String(entriesOrText))
 
     updGui.Add("Text", "xm y+12 w460", "Czy chcesz zaktualizować i zrestartować program teraz?")
 
@@ -1046,13 +1241,14 @@ ShowChangelogWindow(*) {
     ApplyWindowIcon(clGui, iconPath)
 
     clGui.SetFont("s11 Bold", "Segoe UI")
-    clGui.Add("Text", "xm ym w520", "Historia zmian w repozytorium (ostatnie aktualizacje)")
+    clGui.Add("Text", "xm ym w520", "Historia zmian w aplikacji")
     clGui.SetFont("s9 Norm", "Segoe UI")
-    txtSub := MarkCustomThemed(clGui.Add("Text", "xm y+4 w520 c" theme.mutedText, "Pobieranie listy zmian z GitHub..."))
+    txtSub := MarkCustomThemed(clGui.Add("Text", "xm y+4 w520 c" theme.mutedText, "Wczytywanie historii zmian..."))
 
     reLog := clGui.Add("Custom", "ClassRichEdit50W xm y+10 w520 h320 +ReadOnly +VScroll -Tabstop +0x4 +0x1000 +0x0040")
     reLogHwnd := reLog.Hwnd
     SendMessage(0x0443, 0, theme.reBgBgr, reLogHwnd)
+    SetRichEditMargins(reLogHwnd, 12, 12, 8, 8)
 
     btnRefresh := clGui.Add("Button", "xm y+12 w160 h32", "Odśwież")
     btnClose   := clGui.Add("Button", "x+10 yp w350 h32 +Default", "Zamknij")
@@ -1073,55 +1269,31 @@ ShowChangelogWindow(*) {
         LockStaticTextBox(reLogHwnd, btnCloseHwnd)
     }
 
-    RenderFormattedChangelog(commits) {
-        if !DllCall("IsWindow", "Ptr", reLogHwnd)
-            return
-        t := GetTheme()
-        SendMessage(0x0443, 0, t.reBgBgr, reLogHwnd)
-        DllCall("SetWindowTextW", "Ptr", reLogHwnd, "Str", "")
-        cDark := t.reTextBgr
-        cBlue := t.reBlueBgr
-        cGray := t.reGrayBgr
-
-        for idx, c in commits {
-            if (idx > 1)
-                AppendStyledRun(reLogHwnd, "`r`n`r`n", cDark)
-
-            verLabel := (c.version != "") ? ("v" c.version) : "Aktualizacja"
-            AppendStyledRun(reLogHwnd, verLabel, cBlue, true, false, false, false)
-
-            if (c.date != "")
-                AppendStyledRun(reLogHwnd, "  •  " c.date, cGray, false, false, false, false)
-
-            msgFormatted := RegExReplace(c.message, "\r?\n", "`r`n    ")
-            AppendStyledRun(reLogHwnd, "`r`n    " msgFormatted, cDark, false, false, false, false)
-        }
-
-        FinalizeRichEditTop(reLogHwnd)
-        LockStaticTextBox(reLogHwnd, btnCloseHwnd)
-    }
-
     LoadLog(*) {
         if !DllCall("IsWindow", "Ptr", clHwnd)
             return
         btnRefresh.Enabled := false
-        txtSub.Text := "Pobieranie listy zmian z GitHub..."
+        txtSub.Text := "Pobieranie listy zmian..."
         SetLogText("Ładowanie historii zmian...")
         try {
-            commits := FetchGithubCommits(15)
+            entries := LoadChangelogEntries(true)
             if !DllCall("IsWindow", "Ptr", clHwnd)
                 return
-            if (commits.Length = 0) {
-                SetLogText("Nie udało się pobrać listy zmian z GitHub API (brak połączenia lub limit zapytań).")
-                txtSub.Text := "Błąd pobierania danych."
+            if (entries.Length = 0) {
+                SetLogText("Brak wpisów w pliku changelog.json (upewnij się, że plik znajduje się w repozytorium).")
+                txtSub.Text := "Brak danych changeloga."
             } else {
-                RenderFormattedChangelog(commits)
-                txtSub.Text := "Aktualna zainstalowana wersja: v" WERSJA "  |  Wyświetlono ostatnich zmian: " commits.Length
+                RenderGroupedChangelogToRichEdit(reLogHwnd, entries)
+                LockStaticTextBox(reLogHwnd, btnCloseHwnd)
+                totalChanges := 0
+                for _, e in entries
+                    totalChanges += e.changes.Length
+                txtSub.Text := "Aktualna wersja: v" WERSJA "  |  Wersji: " entries.Length " (łącznie zmian: " totalChanges ")"
             }
         } catch as err {
             if DllCall("IsWindow", "Ptr", clHwnd) {
                 SetLogText("Błąd: " err.Message)
-                txtSub.Text := "Nie udało się pobrać changeloga."
+                txtSub.Text := "Nie udało się wczytać changeloga."
             }
         }
         if DllCall("IsWindow", "Ptr", clHwnd) {

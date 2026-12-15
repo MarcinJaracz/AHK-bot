@@ -1,0 +1,85 @@
+[
+  {
+    "version": "1.2.8",
+    "date": "15.12.2026",
+    "changes": [
+      "Przeniesiono historię zmian do pliku changelog.json z grupowaniem zmian pod jednym numerem wersji."
+    ]
+  },
+  {
+    "version": "1.2.7",
+    "date": "15.12.2026",
+    "changes": [
+      "Dodano blokadę głównego okna kiedy wyskakuje mniejsze z informacją bądź ustawieniami"
+    ]
+  },
+  {
+    "version": "1.2.6",
+    "date": "15.12.2026",
+    "changes": [
+      "Hotfix zmieniających się kolorów przycisków po wejściu i wyjściu z wypraw.",
+      "Hotfix funkcji aktualizującej program"
+    ]
+  },
+  {
+    "version": "1.2.5",
+    "date": "15.12.2026",
+    "changes": [
+      "Zamieniono ustawienia i pomoc na cztery przyciski na pasku menu u góry okna"
+    ]
+  },
+  {
+    "version": "1.2.4",
+    "date": "15.12.2026",
+    "changes": [
+      "Dodano do każdego programu nagłówek oraz przycisk z pomocą do jego obsługi"
+    ]
+  },
+  {
+    "version": "1.2.3",
+    "date": "14.12.2026",
+    "changes": [
+      "Dodano historię zmian między wersjami wyświetlaną po aktualizacji"
+    ]
+  },
+  {
+    "version": "1.2.1",
+    "date": "14.12.2026",
+    "changes": [
+      "Zmieniono pasek menu by odpowiadał wybranemu motywowi kolorystycznemu"
+    ]
+  },
+  {
+    "version": "1.2.0",
+    "date": "13.12.2026",
+    "changes": [
+      "Stworzono plik README.md z instrukcją instalacji oraz opisem funkcji",
+      "Dodano obsługę 17 motywów graficznych UI",
+      "Poprawiono wygląd głównego menu"
+    ]
+  },
+  {
+    "version": "1.1.0",
+    "date": "13.12.2026",
+    "changes": [
+      "Dodano changelog (historię zmian) programu w menu u góry i przypięto pasek menu w każdym widoku",
+      "Dodano hiperlinki do tabeli z wyprawami",
+      "Przebudowano okno wypraw na bardziej przypominające to z altera"
+    ]
+  },
+  {
+    "version": "1.0.2",
+    "date": "13.12.2026",
+    "changes": [
+      "Aktualizacja skryptu i pierwszej konfiguracji",
+      "Rozwiązanie problemu z synchronizacją"
+    ]
+  },
+  {
+    "version": "1.0.0",
+    "date": "13.12.2026",
+    "changes": [
+      "Podpięcie repozytorium pod launcher i wdrożenie systemu automatycznych aktualizacji"
+    ]
+  }
+]
