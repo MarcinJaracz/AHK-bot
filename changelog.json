@@ -3,6 +3,10 @@
     "version": "1.2.8",
     "date": "15.12.2026",
     "changes": [
+      "Dodano ostrzeżenie w Restarterze o potrzebie minimalnych wymagań dla restartu karty.",
+      "Dodano ostrzeżenie w ulepszaczu do SSS o potrzebie minimalnych wymagań dla ulepszenia karty.",
+      "Dodano przycisk do ręcznego sprawdzania aktualizacji.",
+      "Hotfix wyświetlania zmian w changelogu.",
       "Przeniesiono historię zmian do pliku changelog.json z grupowaniem zmian pod jednym numerem wersji."
     ]
   },

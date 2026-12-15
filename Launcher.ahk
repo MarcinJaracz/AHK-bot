@@ -956,7 +956,7 @@ LoadChangelogEntries(forceRemote := true) {
 ; SPRAWDZANIE AKTUALIZACJI Z GITHUBA
 ; =====================================================================
 
-SprawdzAktualizacje() {
+SprawdzAktualizacje(silentIfUpToDate := true, ownerHwnd := 0) {
     global WERSJA, URL_SKRYPTU
 
     try {
@@ -968,13 +968,15 @@ SprawdzAktualizacje() {
         whr.Send()
 
         if !whr.WaitForResponse(8) {
-            MsgBox("Timeout: serwer nie odpowiedział w 8 sekund.")
-            return
+            if silentIfUpToDate
+                MsgBox("Timeout: serwer nie odpowiedział w 8 sekund.")
+            return { status: "error", message: "Timeout połączenia" }
         }
 
         if (whr.Status != 200) {
-            MsgBox("Błąd HTTP: " whr.Status)
-            return
+            if silentIfUpToDate
+                MsgBox("Błąd HTTP: " whr.Status)
+            return { status: "error", message: "Błąd HTTP: " whr.Status }
         }
 
         stream := ComObject("ADODB.Stream")
@@ -1000,13 +1002,18 @@ SprawdzAktualizacje() {
                     zalegleZmiany := "Dostępna jest nowa wersja v" zdalnaWersja " (nie udało się pobrać listy zmian)."
                 }
 
-                if ShowUpdateAvailableDialog(zdalnaWersja, WERSJA, zalegleZmiany)
+                if ShowUpdateAvailableDialog(zdalnaWersja, WERSJA, zalegleZmiany, ownerHwnd)
                     ZaktualizujSkrypt(nowyKod, WERSJA, zdalnaWersja)
+
+                return { status: "update_available", remoteVersion: zdalnaWersja }
             }
         }
+
+        return { status: "up_to_date" }
     } catch as err {
-        MsgBox("Błąd sprawdzania aktualizacji: " err.Message)
-        return
+        if silentIfUpToDate
+            MsgBox("Błąd sprawdzania aktualizacji: " err.Message)
+        return { status: "error", message: err.Message }
     }
 }
 
@@ -1049,6 +1056,29 @@ PobierzZmianyMiedzyWersjami(fromVer, toVer, maxVersions := 20) {
     return matched
 }
 
+; Ustawia wcięcie akapitu i wiszący punktor (hanging indent) w RichEdit50W (x64)
+; Jednostki w twipsach (1 px ≈ 15 twipsów przy 96 DPI)
+SetRichEditParagraphIndent(hwnd, firstLineTwips := 0, wrapOffsetTwips := 0) {
+    if !DllCall("IsWindow", "Ptr", hwnd)
+        return
+
+    pf := Buffer(188, 0)
+    NumPut("UInt", 188, pf, 0)
+    NumPut("UInt", 0x15, pf, 4) ; PFM_STARTINDENT | PFM_OFFSET | PFM_TABSTOPS
+    NumPut("Int", firstLineTwips, pf, 12)
+    NumPut("Int", wrapOffsetTwips, pf, 20)
+
+    if (wrapOffsetTwips > 0) {
+        NumPut("Short", 1, pf, 24)
+        NumPut("Int", firstLineTwips + wrapOffsetTwips, pf, 28)
+    } else {
+        NumPut("Short", 0, pf, 24)
+    }
+
+    SendMessage(0x0447, 0, pf.Ptr, hwnd) ; EM_SETPARAFORMAT
+}
+
+; Renderowanie zgrupowanych wersji z idealnie wyrównanym wiszącym punktorem "•"
 RenderGroupedChangelogToRichEdit(hwnd, versionEntries, fallbackText := "") {
     if !DllCall("IsWindow", "Ptr", hwnd)
         return
@@ -1063,6 +1093,7 @@ RenderGroupedChangelogToRichEdit(hwnd, versionEntries, fallbackText := "") {
     cGreen := t.reGreenBgr
 
     if (!IsObject(versionEntries) || versionEntries.Length = 0) {
+        SetRichEditParagraphIndent(hwnd, 0, 0)
         msg := (fallbackText != "")
             ? fallbackText
             : "Brak szczegółowego opisu zmian (nie udało się odczytać pliku changelog.json)."
@@ -1072,8 +1103,12 @@ RenderGroupedChangelogToRichEdit(hwnd, versionEntries, fallbackText := "") {
     }
 
     for idx, entry in versionEntries {
-        if (idx > 1)
+        if (idx > 1) {
             AppendStyledRun(hwnd, "`r`n`r`n", cDark)
+        }
+
+        ; Nagłówek wersji (np. v1.2.8 • 15.12.2026) — bez wcięcia
+        SetRichEditParagraphIndent(hwnd, 0, 0)
 
         verLabel := (entry.version != "") ? ("v" entry.version) : "Aktualizacja"
         AppendStyledRun(hwnd, verLabel, cBlue, true, false, false, false)
@@ -1081,13 +1116,20 @@ RenderGroupedChangelogToRichEdit(hwnd, versionEntries, fallbackText := "") {
         if (entry.date != "")
             AppendStyledRun(hwnd, "  •  " entry.date, cGray, false, false, false, false)
 
+        ; Punkty zmian:
+        ; Kropka zaczyna się na 225 twipsach (15 px), tekst na 420 twipsach (28 px)
         for _, changeLine in entry.changes {
-            AppendStyledRun(hwnd, "`r`n    •  ", cGreen, true, false, false, false)
-            msgFormatted := RegExReplace(changeLine, "\r?\n", "`r`n       ")
+            AppendStyledRun(hwnd, "`r`n", cDark)
+            SetRichEditParagraphIndent(hwnd, 0, 240)
+            AppendStyledRun(hwnd, "•`t", cGreen, true, false, false, false)
+
+            msgFormatted := RegExReplace(changeLine, "\r?\n", "`r`n")
             AppendStyledRun(hwnd, msgFormatted, cDark, false, false, false, false)
         }
     }
 
+    ; Nie wywołujemy już SetRichEditParagraphIndent na samym końcu,
+    ; żeby nie nadpisać wcięcia ostatniego punktu w v1.0.0!
     FinalizeRichEditTop(hwnd)
 }
 
@@ -1162,12 +1204,13 @@ CheckAndShowPostUpdateNotes() {
     btnOk.Focus()
 }
 
-ShowUpdateAvailableDialog(newVer, curVer, entriesOrText) {
+ShowUpdateAvailableDialog(newVer, curVer, entriesOrText, ownerHwnd := 0) {
     global iconPath
     theme := GetTheme()
 
     userAccepted := false
-    updGui := Gui("+AlwaysOnTop", "Dostępna aktualizacja — v" newVer)
+    ownerOpt := (ownerHwnd && DllCall("IsWindow", "Ptr", ownerHwnd)) ? (" +Owner" ownerHwnd) : ""
+    updGui := Gui("+AlwaysOnTop" ownerOpt, "Dostępna aktualizacja — v" newVer)
     updGui.SetFont("s10", "Segoe UI")
     updGui.MarginX := 16
     updGui.MarginY := 14
@@ -1242,10 +1285,19 @@ ShowChangelogWindow(*) {
 
     clGui.SetFont("s11 Bold", "Segoe UI")
     clGui.Add("Text", "xm ym w520", "Historia zmian w aplikacji")
-    clGui.SetFont("s9 Norm", "Segoe UI")
-    txtSub := MarkCustomThemed(clGui.Add("Text", "xm y+4 w520 c" theme.mutedText, "Wczytywanie historii zmian..."))
 
-    reLog := clGui.Add("Custom", "ClassRichEdit50W xm y+10 w520 h320 +ReadOnly +VScroll -Tabstop +0x4 +0x1000 +0x0040")
+    clGui.SetFont("s9 Norm", "Segoe UI")
+    txtSub := MarkCustomThemed(clGui.Add("Text", "xm y+6 w355 h20", "Wczytywanie historii zmian..."))
+    txtSub.SetFont("c" theme.mutedText)
+
+    btnCheckUpd := clGui.Add("Button", "x+8 yp-4 w157 h26", "Sprawdź aktualizacje")
+
+    clGui.SetFont("s8.5 Norm", "Segoe UI")
+    txtUpdStatus := MarkCustomThemed(clGui.Add("Text", "xm y+2 w520 h16 Right", ""))
+    txtUpdStatus.SetFont("c" theme.tblReadyText)
+
+    clGui.SetFont("s10 Norm", "Segoe UI")
+    reLog := clGui.Add("Custom", "ClassRichEdit50W xm y+6 w520 h310 +ReadOnly +VScroll -Tabstop +0x4 +0x1000 +0x0040")
     reLogHwnd := reLog.Hwnd
     SendMessage(0x0443, 0, theme.reBgBgr, reLogHwnd)
     SetRichEditMargins(reLogHwnd, 12, 12, 8, 8)
@@ -1255,8 +1307,44 @@ ShowChangelogWindow(*) {
     btnCloseHwnd := btnClose.Hwnd
 
     ApplyThemeToGui(clGui, theme)
+    txtSub.SetFont("c" theme.mutedText)
+    txtUpdStatus.SetFont("c" theme.tblReadyText)
 
     reLog.OnCommand(0x0100, (*) => LockStaticTextBox(reLogHwnd, btnCloseHwnd))
+
+    ClearUpdStatus() {
+        if DllCall("IsWindow", "Ptr", clHwnd)
+            txtUpdStatus.Text := ""
+    }
+
+    CheckUpdatesFromChangelog(*) {
+        if !DllCall("IsWindow", "Ptr", clHwnd)
+            return
+
+        SetTimer(ClearUpdStatus, 0)
+        t := GetTheme()
+        btnCheckUpd.Enabled := false
+        txtUpdStatus.SetFont("c" t.mutedText)
+        txtUpdStatus.Text := "Sprawdzanie dostępności aktualizacji..."
+
+        res := SprawdzAktualizacje(false, clHwnd)
+        if !DllCall("IsWindow", "Ptr", clHwnd)
+            return
+
+        if (res.status = "up_to_date") {
+            txtUpdStatus.SetFont("c" t.tblReadyText)
+            txtUpdStatus.Text := "Obecnie posiadasz najnowszą wersję"
+            SetTimer(ClearUpdStatus, -5000)
+        } else if (res.status = "error") {
+            txtUpdStatus.SetFont("c" t.linkText)
+            txtUpdStatus.Text := "Nie udało się sprawdzić (" res.message ")"
+            SetTimer(ClearUpdStatus, -5000)
+        } else {
+            txtUpdStatus.Text := ""
+        }
+
+        btnCheckUpd.Enabled := true
+    }
 
     SetLogText(textVal) {
         if !DllCall("IsWindow", "Ptr", reLogHwnd)
@@ -1304,9 +1392,11 @@ ShowChangelogWindow(*) {
 
     CloseChangelog(*) {
         SetTimer(LoadLog, 0)
+        SetTimer(ClearUpdStatus, 0)
         closeModal()
     }
 
+    btnCheckUpd.OnEvent("Click", CheckUpdatesFromChangelog)
     btnRefresh.OnEvent("Click", LoadLog)
     btnClose.OnEvent("Click", CloseChangelog)
     clGui.OnEvent("Close", CloseChangelog)
@@ -1355,6 +1445,15 @@ global ModuleGuides := Map(
     },
     "SSS", {
         title: "Ulepszanie kart do SSS — Poradnik",
+        warning: {
+            heading: "⚠ WAŻNE PRZED URUCHOMIENIEM",
+            lines: [
+                "Przed kliknięciem 'Uruchom' upewnij się, że wybrana karta posiada:",
+                "• Dokładnie 2 ulepszenia (nie więcej i nie mniej),",
+                "• Relację na poziomie Nienawiść.",
+                "Niespełnienie tych warunków zaburzy sekwencję karmienia i może zmarnować przedmioty lub zepsuć ulepszanie!"
+            ]
+        },
         sections: [
             {
                 heading: "Co robi ten moduł?",
@@ -1387,6 +1486,14 @@ global ModuleGuides := Map(
     },
     "RESTARTER", {
         title: "Restarter — Poradnik",
+		warning: {
+            heading: "⚠ WAŻNE PRZED URUCHOMIENIEM",
+            lines: [
+                "Przed kliknięciem 'Uruchom' upewnij się, że wybrana karta posiada:",
+                "• Rangę SSS,",
+                "• Relację na poziomie Obsesyjna miłość."
+            ]
+        },
         sections: [
             {
                 heading: "Co robi ten moduł?",
@@ -1579,10 +1686,28 @@ RenderModuleGuideToRichEdit(hwnd, guide) {
     cDark  := t.reTextBgr
     cBlue  := t.reBlueBgr
     cGreen := t.reGreenBgr
+    cRed   := t.reRedBgr
 
-    ; Górny odstęp wewnątrz pola tekstowego (bez artefaktów przy przewijaniu)
     AppendStyledRun(hwnd, "`r`n", cDark)
 
+    ; --- OSTRZEŻENIE Z CZERWONYM NAGŁÓWKIEM (BEZ TŁA) ---
+    if guide.HasOwnProp("warning") && IsObject(guide.warning) {
+        w := guide.warning
+        AppendStyledRun(hwnd, w.heading, cRed, true, true, false, false)
+
+        for _, wLine in w.lines {
+            AppendStyledRun(hwnd, "`r`n", cDark)
+            if RegExMatch(wLine, "^(•\s+)(.+)$", &wm) {
+                AppendStyledRun(hwnd, wm[1], cRed, true, false, false, false)
+                AppendStyledRun(hwnd, wm[2], cDark, true, false, false, false)
+            } else {
+                AppendStyledRun(hwnd, wLine, cDark, false, false, false, false)
+            }
+        }
+        AppendStyledRun(hwnd, "`r`n`r`n", cDark)
+    }
+
+    ; --- STANDARDOWE SEKCJE PORADNIKA ---
     for sIdx, sec in guide.sections {
         if (sIdx > 1)
             AppendStyledRun(hwnd, "`r`n`r`n", cDark)
@@ -1600,7 +1725,6 @@ RenderModuleGuideToRichEdit(hwnd, guide) {
         }
     }
 
-    ; Dolny odstęp na końcu dokumentu po zjechaniu na sam dół
     AppendStyledRun(hwnd, "`r`n`r`n", cDark)
     FinalizeRichEditTop(hwnd)
 }
@@ -5678,15 +5802,21 @@ GetRichEditText(hwnd) {
     return StrGet(buf)
 }
 
-AppendStyledRun(hwnd, text, colorBgr := 0x1E1E1E, bold := false, underline := false, strikeout := false, italic := false) {
+AppendStyledRun(hwnd, text, colorBgr := 0x1E1E1E, bold := false, underline := false, strikeout := false, italic := false, bgColorBgr := -1) {
     if (text = "")
         return
 
     endDoc := SendMessage(0x000E, 0, 0, hwnd)
     SendMessage(0x00B1, endDoc, endDoc, hwnd)
 
-    mask := 0x40000000
+    ; CFM_COLOR (0x40000000) | CFM_BACKCOLOR (0x04000000)
+    mask := 0x40000000 | 0x04000000
     effects := 0
+
+    if (bgColorBgr = -1) {
+        effects |= 0x04000000 ; CFE_AUTOBACKCOLOR (przezroczyste / domyślne tło RichEdit)
+    }
+
     if bold {
         mask |= 0x01
         effects |= 0x01
@@ -5709,8 +5839,10 @@ AppendStyledRun(hwnd, text, colorBgr := 0x1E1E1E, bold := false, underline := fa
     NumPut("UInt", mask, cf, 4)
     NumPut("UInt", effects, cf, 8)
     NumPut("UInt", colorBgr & 0x00FFFFFF, cf, 20)
-    SendMessage(0x0444, 0x0001, cf.Ptr, hwnd)
+    if (bgColorBgr != -1)
+        NumPut("UInt", bgColorBgr & 0x00FFFFFF, cf, 64) ; crBackColor w CHARFORMAT2
 
+    SendMessage(0x0444, 0x0001, cf.Ptr, hwnd)
     SendMessage(0x00C2, false, StrPtr(text), hwnd)
 }
 
@@ -6561,4 +6693,15 @@ SetAppThemeMode(isDark := true) {
         DllCall(SetPreferredAppMode, "Int", isDark ? 2 : 3)
     if FlushMenuThemes
         DllCall(FlushMenuThemes)
+}
+
+^+l:: {
+    global WERSJA
+    ib := InputBox("Wpisz treść zmiany dla wersji v" WERSJA ":", "PushChangelog (v" WERSJA ")", "w420 h130")
+    if (ib.Result = "OK" && Trim(ib.Value) != "") {
+        if PushChangelog(ib.Value, WERSJA) {
+            ToolTip("Dopisano zmianę do changelog.json (v" WERSJA ")")
+            SetTimer(() => ToolTip(), -2000)
+        }
+    }
 }
