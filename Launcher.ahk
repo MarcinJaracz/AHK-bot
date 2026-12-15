@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.2.5"
+WERSJA := "1.2.6"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -672,8 +672,6 @@ RefreshAllPlaceholders() {
 ; SPRAWDZANIE AKTUALIZACJI Z GITHUBA
 ; =====================================================================
 
-SprawdzAktualizacje()
-
 SprawdzAktualizacje() {
     global WERSJA, URL_SKRYPTU
 
@@ -681,14 +679,19 @@ SprawdzAktualizacje() {
         whr := ComObject("WinHttp.WinHttpRequest.5.1")
         whr.SetTimeouts(5000, 5000, 8000, 8000)
         whr.Open("GET", URL_SKRYPTU "?t=" A_TickCount, true)
-        whr.SetRequestHeader("Cache-Control", "no-cache")
+        whr.SetRequestHeader("Cache-Control", "no-cache, no-store, must-revalidate")
+        whr.SetRequestHeader("Pragma", "no-cache")
         whr.Send()
 
-        if !whr.WaitForResponse(8)
+        if !whr.WaitForResponse(8) {
+            MsgBox("Timeout: serwer nie odpowiedział w 8 sekund.")
             return
+        }
 
-        if (whr.Status != 200)
+        if (whr.Status != 200) {
+            MsgBox("Błąd HTTP: " whr.Status)
             return
+        }
 
         stream := ComObject("ADODB.Stream")
         stream.Type := 1
@@ -706,12 +709,19 @@ SprawdzAktualizacje() {
             zdalnaWersja := dopasowanie[1]
 
             if (VerCompare(zdalnaWersja, WERSJA) > 0) {
-                zalegleZmiany := PobierzZmianyMiedzyWersjami(WERSJA, zdalnaWersja)
-                if ShowUpdateAvailableDialog(zdalnaWersja, WERSJA, zalegleZmiany)
-                    ZaktualizujSkrypt(nowyKod, WERSJA, zdalnaWersja)
-            }
+				zalegleZmiany := []
+				try {
+					zalegleZmiany := PobierzZmianyMiedzyWersjami(WERSJA, zdalnaWersja, 10)
+				} catch {
+					zalegleZmiany := "Dostępna jest nowa wersja v" zdalnaWersja " (nie udało się pobrać listy zmian z API)."
+				}
+
+				if ShowUpdateAvailableDialog(zdalnaWersja, WERSJA, zalegleZmiany)
+					ZaktualizujSkrypt(nowyKod, WERSJA, zdalnaWersja)
+			}
         }
-    } catch {
+    } catch as err {
+        MsgBox("Błąd sprawdzania aktualizacji: " err.Message)
         return
     }
 }
@@ -923,7 +933,7 @@ CheckAndShowPostUpdateNotes() {
         toVer   := WERSJA
     }
 
-    if (toVer = "" || VerCompare(WERSJA, toVer) < 0)
+    if (toVer = "" || fromVer = "" || VerCompare(WERSJA, toVer) < 0)
         return
 
     theme := GetTheme()
@@ -3612,6 +3622,8 @@ ApplyWindowIcon(sssGui, iconPath)
 ApplyWindowIcon(resGui, iconPath)
 ApplyWindowIcon(figGui, iconPath)
 ApplyWindowIcon(wypGui, iconPath)
+
+SprawdzAktualizacje()
 
 SwitchWindow("LAUNCHER")
 CheckAndPromptFirstRunSetup()
