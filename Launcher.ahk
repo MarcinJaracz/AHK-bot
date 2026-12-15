@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.2.3"
+WERSJA := "1.2.4"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -537,7 +537,6 @@ SetWindowDarkTitleBar(hwnd, enableDark) {
         return
     val := Buffer(4, 0)
     NumPut("Int", enableDark ? 1 : 0, val, 0)
-    ; DWMWA_USE_IMMERSIVE_DARK_MODE = 20 (Win 10 2004+ / Win 11) oraz 19 (starsze buildy Win 10)
     DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", hwnd, "UInt", 20, "Ptr", val.Ptr, "UInt", 4)
     DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", hwnd, "UInt", 19, "Ptr", val.Ptr, "UInt", 4)
 }
@@ -607,7 +606,6 @@ SetEditPlaceholder(editCtrl, placeholderText) {
         isShowing: false
     }
 
-    ; Wyłącz systemowy EM_SETCUEBANNER (gdyby był wcześniej ustawiony)
     DllCall("User32\SendMessageW", "Ptr", hwnd, "UInt", 0x1501, "Ptr", 1, "Str", "")
 
     editCtrl.OnEvent("Focus", (*) => OnCustomPlaceholderFocus(hwnd))
@@ -648,7 +646,6 @@ SyncSinglePlaceholder(hwnd) {
     theme := GetTheme()
     if (item.isShowing || Trim(item.ctrl.Value) = "") {
         item.isShowing := true
-        ; W ciemnych motywach biały / bardzo jasny tekst pomocniczy, w jasnym szary
         phColor := theme.isDark ? "FFFFFF" : theme.mutedText
         item.ctrl.SetFont("c" phColor)
         item.ctrl.Value := item.text
@@ -848,7 +845,6 @@ PobierzZmianyMiedzyWersjami(fromVer, toVer, maxCommits := 30) {
         commits := FetchGithubCommits(maxCommits)
         for _, c in commits {
             if (c.version != "") {
-                ; Bierzemy commity nowsze niż posiadana wersja i nie nowsze niż docelowa
                 if ((fromVer = "" || VerCompare(c.version, fromVer) > 0)
                  && (toVer = ""   || VerCompare(c.version, toVer) <= 0)) {
                     matched.Push(c)
@@ -856,7 +852,6 @@ PobierzZmianyMiedzyWersjami(fromVer, toVer, maxCommits := 30) {
             }
         }
 
-        ; Jeśli nie udało się dopasować po numerze WERSJA (np. commit bez podbicia numeru), weź ostatni
         if (matched.Length = 0 && commits.Length > 0)
             matched.Push(commits[1])
     } catch {
@@ -916,16 +911,13 @@ CheckAndShowPostUpdateNotes() {
         lastKnownVer := Trim(String(IniRead(configIniPath, "Update", "LastKnownVersion", "")))
     }
 
-    ; Zawsze zapisz bieżącą wersję jako ostatnio uruchomioną
     try IniWrite(WERSJA, configIniPath, "Update", "LastKnownVersion")
 
-    ; Wyczyść jednorazowe flagi aktualizacji
     if (fromVer != "" || toVer != "") {
         try IniWrite("", configIniPath, "Update", "PendingFromVer")
         try IniWrite("", configIniPath, "Update", "PendingToVer")
     }
 
-    ; Obsługa także ręcznej podmiany pliku (gdy LastKnownVersion < WERSJA, a nie było flagi z auto-aktualizacji)
     if (toVer = "" && lastKnownVer != "" && VerCompare(WERSJA, lastKnownVer) > 0) {
         fromVer := lastKnownVer
         toVer   := WERSJA
@@ -1116,6 +1108,296 @@ ShowChangelogWindow(*) {
     clGui.Show("AutoSize Center")
     btnClose.Focus()
     SetTimer(LoadLog, -50)
+}
+
+; =====================================================================
+; SYSTEM PORADNIKÓW / TUTORIALI (PRZYCISKI "i" W PROGRAMACH)
+; =====================================================================
+
+global ModuleGuides := Map(
+    "FAVORITES", {
+        title: "Ulubione komendy — Poradnik",
+        sections: [
+            {
+                heading: "Do czego służy ten panel?",
+                lines: [
+                    "Panel ulubionych komend pozwala zapisać do 10 najczęściej używanych poleceń (np. s.hourly, s.daily, s.duel) i wysyłać je jednym kliknięciem na wybrany kanał Discorda."
+                ]
+            },
+            {
+                heading: "Obsługa panelu krok po kroku",
+                lines: [
+                    "• Wysyłanie: Kliknij wybrany przycisk — aplikacja przełączy się na Discorda, otworzy przypisany kanał (Ctrl+K) i wyśle komendę.",
+                    "• Dodawanie (+): Kliknij przycisk '+', wpisz etykietę (nazwę przycisku), treść komendy oraz wybierz kanał docelowy.",
+                    "• Edycja i kolejność (✎): Włącz tryb edycji, aby zmieniać kolejność przycisków (▲ / ▼), usuwać je (-) lub kliknąć przycisk w celu edycji jego treści.",
+                    "• Przypinanie (pineska): Przypnij panel na stałe, aby był automatycznie otwarty przy każdym uruchomieniu programu."
+                ]
+            },
+            {
+                heading: "Wskazówka",
+                lines: [
+                    "Najedź kursorem myszy na dowolny przycisk ulubionych komend, aby w dymku podejrzeć dokładną treść komendy oraz kanał, na który zostanie wysłana."
+                ]
+            },
+			{
+                heading: "Porada",
+                lines: [
+                    "Jeżeli z jakiegoś powodu zdecydujesz się usunąć wszystkie przyciski, nie martw się, po prostu uruchom program ponownie a przykładowe przyciski wrócą na swoje miejsce."
+                ]
+            }
+        ]
+    },
+    "SSS", {
+        title: "Ulepszanie kart do SSS — Poradnik",
+        sections: [
+            {
+                heading: "Co robi ten moduł?",
+                lines: [
+                    "Automatycznie przeprowadza pełną sekwencję karmienia, podnoszenia relacji i ulepszania karty z wybranej rangi początkowej (od E do S) aż do najwyższej rangi SSS."
+                ]
+            },
+            {
+                heading: "Jak używać krok po kroku",
+                lines: [
+                    "1. Wpisz numer WID karty (same cyfry, np. 2109691).",
+                    "2. Wybierz obecną rangę karty z listy rozwijanej (E, D, C, B, A lub S).",
+                    "3. Opcjonalnie zaznacz dodatkowe akcje:",
+                    "   • Zmień charakter na Tsundere — użyje bukietu kwiatów na samym początku.",
+                    "   • Dokarm kartę — poda wybraną liczbę tortów lub fontann po osiągnięciu SSS.",
+                    "   • Ofiaruj pod koniec — wyśle komendę s.ofiaruj na zakończenie.",
+                    "   • Otaguj kartę na koniec — przypisze wybrany tag z listy pobranej z Twojego profilu.",
+                    "   • Nie mam gorącej czekolady — zastąpi gorącą czekoladę odpowiednią ilością mleka truskawkowego.",
+                    "4. Kliknij 'Uruchom' (lub naciśnij F8). Aby awaryjnie przerwać, kliknij 'Zatrzymaj' lub naciśnij F9."
+                ]
+            },
+            {
+                heading: "Ważne informacje",
+                lines: [
+                    "• Komendy są wysyłane naprzemiennie na kanały #Komendy-1 oraz #Komendy-2 w odstępach co 10 sekund.",
+                    "• Upewnij się przed startem, że masz w ekwipunku odpowiedni zapas mleka, tortów, czekolady i pierścionków (ID przedmiotów skonfigurujesz w menu Ustawienia → ID przedmiotów)."
+                ]
+            }
+        ]
+    },
+    "RESTARTER", {
+        title: "Restarter — Poradnik",
+        sections: [
+            {
+                heading: "Co robi ten moduł?",
+                lines: [
+                    "Automatyzuje wielokrotne restartowanie karty (komenda s.restart) oraz jej ponowne ulepszanie z powrotem do rangi SSS w zaprogramowanej pętli."
+                ]
+            },
+            {
+                heading: "Jak używać krok po kroku",
+                lines: [
+                    "1. Wpisz numer WID karty, którą chcesz restartować.",
+                    "2. Podaj liczbę powtórzeń cyklu (od 1 do 10 000).",
+                    "3. Jeśli nie posiadasz gorącej czekolady, zaznacz opcję zamiany jej na mleko truskawkowe.",
+                    "4. Kliknij 'Uruchom' (lub klawisz F8). Zatrzymanie w dowolnym momencie: przycisk 'Zatrzymaj' lub klawisz F9."
+                ]
+            },
+            {
+                heading: "Wskazówka",
+                lines: [
+                    "Jeden pełny cykl restartu zawiera kilkanaście komend wysyłanych co 10 sekund na przemian na #komendy-1 i #komendy-2 — zaplanuj odpowiednio dużą ilość przedmiotów w ekwipunku."
+                ]
+            }
+        ]
+    },
+    "FIGURKA", {
+        title: "Kalkulator figurki — Poradnik",
+        sections: [
+            {
+                heading: "Co robi ten moduł?",
+                lines: [
+                    "Analizuje Twój ekwipunek z częściami figurek, wylicza optymalne zużycie elementów na podstawie punktów konstrukcji (PK) i generuje gotowe komendy budowy."
+                ]
+            },
+            {
+                heading: "Proces w 3 krokach",
+                lines: [
+                    "• Krok 1/3 (Ekwipunek): Skopiuj z Discorda wiadomości z listą przedmiotów (1, 2 lub 3 strony ekwipunku) i wklej je w pole tekstowe, po czym kliknij 'Dalej >>'.",
+                    "• Krok 2/3 (Wybór figurki): Wybierz docelową jakość figurki (od Alpha α do Omega Ω) i zaznacz części, które masz już założone na figurce.",
+                    "• Krok 3/3 (Wynik): Sprawdź raport braków/nadwyżek. Jeśli zasobów wystarcza, możesz skopiować listę komend lub wysłać je automatycznie na Discorda (F8)."
+                ]
+            },
+            {
+                heading: "Korekta ID przedmiotów",
+                lines: [
+                    "Program automatycznie przelicza przesunięcia numerów ID w ekwipunku w trakcie zużywania kolejnych pozycji do zera."
+                ]
+            },
+			{
+                heading: "Ochrona przedmiotów",
+                lines: [
+                    "Program chroni zapas pod założenie części (w jakości figurki) i przy wyzerowaniu elementu aktualizuje ID wyższych pozycji."
+                ]
+            }
+        ]
+    },
+    "WYPRAWY", {
+        title: "Wyprawy — Poradnik",
+        sections: [
+            {
+                heading: "Co robi ten moduł?",
+                lines: [
+                    "Pobiera z API profilu listę Twoich aktywnych wypraw, pokazuje pozostały czas każdej karty i pozwala jednym kliknięciem odebrać wszystkie gotowe karty."
+                ]
+            },
+            {
+                heading: "Jak używać krok po kroku",
+                lines: [
+                    "1. Upewnij się, że w menu Ustawienia → Profil masz zapisany swój link lub ID użytkownika.",
+                    "2. Kliknij 'Sprawdź wyprawy', aby pobrać aktualny stan (wiersze podświetlone na zielono oznaczają karty gotowe do odbioru).",
+                    "3. Kliknij 'Ściągnij wszystkie gotowe' (lub F8), aby bot wysłał komendy s.wyprawa koniec WID na kanał #przygody.",
+                    "4. Możesz też skopiować pojedynczą komendę przyciskiem 'Kopiuj' obok wybranego wiersza."
+                ]
+            },
+            {
+                heading: "Monitoring w tle i linki",
+                lines: [
+                    "• Zaznacz opcję sprawdzania w tle, aby aplikacja co 60 sekund kontrolowała wyprawy po zminimalizowaniu i wyświetlała powiadomienie w zasobniku systemowym.",
+                    "• Kliknięcie numeru WID otwiera kartę na Alterze, a kliknięcie nazwy postaci otwiera jej profil na Shindenie."
+                ]
+            }
+        ]
+    }
+)
+
+MeasureControlTextSize(ctrl, text) {
+    hdc := DllCall("user32\GetDC", "Ptr", ctrl.Hwnd, "Ptr")
+    hFont := SendMessage(0x0031, 0, 0, ctrl.Hwnd) ; WM_GETFONT
+    oldFont := hFont ? DllCall("gdi32\SelectObject", "Ptr", hdc, "Ptr", hFont, "Ptr") : 0
+
+    sz := Buffer(8, 0)
+    DllCall("gdi32\GetTextExtentPoint32W", "Ptr", hdc, "Str", text, "Int", StrLen(text), "Ptr", sz.Ptr)
+
+    if oldFont
+        DllCall("gdi32\SelectObject", "Ptr", hdc, "Ptr", oldFont)
+    DllCall("user32\ReleaseDC", "Ptr", ctrl.Hwnd, "Ptr", hdc)
+
+    return { w: NumGet(sz, 0, "Int"), h: NumGet(sz, 4, "Int") }
+}
+
+SetRichEditMargins(hwnd, leftPx := 14, rightPx := 14, topPx := 10, bottomPx := 10) {
+    if !DllCall("IsWindow", "Ptr", hwnd)
+        return
+    lParam := (rightPx << 16) | (leftPx & 0xFFFF)
+    SendMessage(0x00D3, 3, lParam, hwnd)
+}
+
+AddModuleHeaderWithInfo(guiObj, titleText, guideKey, containerWidth := 460, topMargin := 18, bottomMargin := 18) {
+    guiObj.SetFont("s14 Bold", "Segoe UI")
+    lblTitle := guiObj.Add("Text", "xm y" topMargin " Center", titleText)
+
+    txtSize := MeasureControlTextSize(lblTitle, titleText)
+    textW := txtSize.w + 6
+    textH := Max(28, txtSize.h + 4)
+
+    infoBtnSize := 26
+    gap := 10
+    totalBlockW := textW + gap + infoBtnSize
+
+    startX := guiObj.MarginX + Max(0, (containerWidth - totalBlockW) // 2)
+    titleY := topMargin
+    infoBtnX := startX + textW + gap
+    infoBtnY := titleY + ((textH - infoBtnSize) // 2)
+
+    lblTitle.Move(startX, titleY, textW, textH)
+
+    guiObj.SetFont("s10 Bold Italic", "Georgia")
+    btnInfo := guiObj.Add("Button", "x" infoBtnX " y" infoBtnY " w" infoBtnSize " h" infoBtnSize, "i")
+    RegisterControlTooltip(btnInfo, "Pokaż poradnik / instrukcję obsługi")
+    btnInfo.OnEvent("Click", (*) => ShowModuleGuide(guideKey, guiObj))
+
+    ; Niewidoczny element dystansowy wymuszający dokładny margines pod nagłówkiem dla kolejnej kontrolki (y+0)
+    bottomY := Max(titleY + textH, infoBtnY + infoBtnSize)
+    guiObj.Add("Text", "xm y" (bottomY + bottomMargin) " w1 h0 Hidden", "")
+
+    guiObj.SetFont("s10 Norm", "Segoe UI")
+    return { title: lblTitle, infoBtn: btnInfo, bottomY: bottomY }
+}
+
+ShowModuleGuide(guideKey, parentGui := "") {
+    global ModuleGuides, iconPath, launcherGui
+
+    if !ModuleGuides.Has(guideKey)
+        return
+
+    guide := ModuleGuides[guideKey]
+    theme := GetTheme()
+
+    ownerOpt := ""
+    if IsObject(parentGui) && WinExist("ahk_id " parentGui.Hwnd)
+        ownerOpt := "+Owner" parentGui.Hwnd
+    else if IsObject(launcherGui) && WinExist("ahk_id " launcherGui.Hwnd)
+        ownerOpt := "+Owner" launcherGui.Hwnd
+
+    gGui := Gui(ownerOpt, guide.title)
+    gGui.SetFont("s10", "Segoe UI")
+    gGui.MarginX := 18
+    gGui.MarginY := 16
+    ApplyWindowIcon(gGui, iconPath)
+
+    gGui.SetFont("s12 Bold", "Segoe UI")
+    gGui.Add("Text", "xm ym w530", guide.title)
+    gGui.SetFont("s9.5 Norm", "Segoe UI")
+    MarkCustomThemed(gGui.Add("Text", "xm y+4 w530 c" theme.mutedText, "Instrukcja obsługi i najważniejsze wskazówki:"))
+
+    reGuide := gGui.Add("Custom", "ClassRichEdit50W xm y+12 w530 h320 +ReadOnly +VScroll -Tabstop +0x4 +0x1000 +0x0040")
+    btnClose := gGui.Add("Button", "xm y+14 w530 h34 +Default", "Rozumiem, zamknij")
+
+    ApplyThemeToGui(gGui, theme)
+    SetRichEditMargins(reGuide.Hwnd, 16, 16, 12, 12)
+    RenderModuleGuideToRichEdit(reGuide.Hwnd, guide)
+
+    reGuide.OnCommand(0x0100, (*) => LockStaticTextBox(reGuide.Hwnd, btnClose.Hwnd))
+    btnClose.OnEvent("Click", (*) => gGui.Destroy())
+    gGui.OnEvent("Close", (*) => gGui.Destroy())
+
+    gGui.Show("AutoSize Center")
+    SetRichEditMargins(reGuide.Hwnd, 16, 16, 12, 12)
+    FinalizeRichEditTop(reGuide.Hwnd)
+    LockStaticTextBox(reGuide.Hwnd, btnClose.Hwnd)
+    btnClose.Focus()
+}
+
+RenderModuleGuideToRichEdit(hwnd, guide) {
+    if !DllCall("IsWindow", "Ptr", hwnd)
+        return
+
+    t := GetTheme()
+    SendMessage(0x0443, 0, t.reBgBgr, hwnd)
+    DllCall("SetWindowTextW", "Ptr", hwnd, "Str", "")
+
+    cDark  := t.reTextBgr
+    cBlue  := t.reBlueBgr
+    cGreen := t.reGreenBgr
+
+    ; Górny odstęp wewnątrz pola tekstowego (bez artefaktów przy przewijaniu)
+    AppendStyledRun(hwnd, "`r`n", cDark)
+
+    for sIdx, sec in guide.sections {
+        if (sIdx > 1)
+            AppendStyledRun(hwnd, "`r`n`r`n", cDark)
+
+        AppendStyledRun(hwnd, sec.heading, cBlue, true, true, false, false)
+
+        for _, line in sec.lines {
+            AppendStyledRun(hwnd, "`r`n", cDark)
+            if RegExMatch(line, "^(\d+\.\s+|•\s+|\s+•\s+)(.+)$", &m) {
+                AppendStyledRun(hwnd, m[1], cGreen, true, false, false, false)
+                AppendStyledRun(hwnd, m[2], cDark, false, false, false, false)
+            } else {
+                AppendStyledRun(hwnd, line, cDark, false, false, false, false)
+            }
+        }
+    }
+
+    ; Dolny odstęp na końcu dokumentu po zjechaniu na sam dół
+    AppendStyledRun(hwnd, "`r`n`r`n", cDark)
+    FinalizeRichEditTop(hwnd)
 }
 
 global iconPath := EnsureAppIcon()
@@ -1687,9 +1969,8 @@ OnCtlColorListBox(wParam, lParam, msg, hwnd) {
 
     theme := GetTheme()
     if !theme.isDark
-        return ; W motywie jasnym pozwól Windowsowi rysować standardowo
+        return
 
-    ; Konwersja koloru hex (RRGGBB) na COLORREF (0x00BBGGRR)
     bgHex := theme.inputBg
     r := Integer("0x" SubStr(bgHex, 1, 2))
     g := Integer("0x" SubStr(bgHex, 3, 2))
@@ -1765,7 +2046,6 @@ OnButtonCustomDraw(wParam, lParam, msg, hwnd) {
             txtBgr := HexToBgrColor(txtHex)
             brdBgr := HexToBgrColor(brdHex)
 
-            ; Wypełnienie tła pod zaokrąglonymi rogami kolorem rodzica (żeby nie było białych pikseli w narożnikach)
             parentBgBgr := HexToBgrColor(theme.bg)
             hParentBrush := DllCall("gdi32\CreateSolidBrush", "UInt", parentBgBgr, "Ptr")
             DllCall("user32\FillRect", "Ptr", hdc, "Ptr", rc, "Ptr", hParentBrush)
@@ -1799,7 +2079,7 @@ OnButtonCustomDraw(wParam, lParam, msg, hwnd) {
             if oldFont
                 DllCall("gdi32\SelectObject", "Ptr", hdc, "Ptr", oldFont)
 
-            return 0x04 ; CDRF_SKIPDEFAULT (całkowicie zastępuje rysowanie systemowe)
+            return 0x04 ; CDRF_SKIPDEFAULT
         }
     } catch {
         return
@@ -1829,7 +2109,6 @@ RefreshAllWindowsTheme() {
             ApplyThemeToGui(guiObj, theme)
     }
 
-    ; Launcher: tło kafelków statystyk, liczby w kafelkach, watermark, panel ulubionych
     if IsObject(launcher) {
         if launcher.Has("statInnerControls") {
             for _, bgCtrl in launcher["statInnerControls"] {
@@ -1857,7 +2136,6 @@ RefreshAllWindowsTheme() {
         }
     }
 
-    ; Kalkulator figurki: kolor podpowiedzi oraz placeholder/tekst w polu ekwipunku
     if IsObject(fig) {
         if fig.Has("hintText") {
             fig["hintText"].SetFont("c" theme.mutedText)
@@ -1866,7 +2144,6 @@ RefreshAllWindowsTheme() {
         SyncFigInventoryEditor(RawInventoryText)
     }
 
-    ; Wyprawy: nagłówek tabeli i wiersze
     if IsObject(wyp) {
         if wyp.Has("statusText") {
             wyp["statusText"].SetFont("c" theme.text)
@@ -2626,7 +2903,7 @@ SetFavoriteControlsState(enabled) {
     global launcher, favBtnControls
 
     if IsObject(launcher) {
-        for ctrlKey in ["favPinBtn", "favEditBtn", "favAddBtn", "expandBtn"] {
+        for ctrlKey in ["favInfoBtn", "favPinBtn", "favEditBtn", "favAddBtn", "expandBtn"] {
             if launcher.Has(ctrlKey)
                 launcher[ctrlKey].Enabled := enabled
         }
@@ -2684,14 +2961,20 @@ SetLauncherDrawerVisible(visible) {
 
     miniBtnW := 26
     miniGap := 5
-    titleW := favInnerW - (miniBtnW * 3 + miniGap * 2 + 6)
-    pinBtnX := favInnerX + titleW + 6
-    editBtnX := pinBtnX + miniBtnW + miniGap
-    addBtnX := editBtnX + miniBtnW + miniGap
+    infoBtnW := 22
+    titleTextW := 134
+    infoBtnX := favInnerX + titleTextW + 4
+    addBtnX := favInnerX + favInnerW - miniBtnW
+    editBtnX := addBtnX - miniGap - miniBtnW
+    pinBtnX := editBtnX - miniGap - miniBtnW
 
     if launcher.Has("favPanelTitle") {
-        launcher["favPanelTitle"].Move(visible ? favInnerX : 18, drawerY + 11, visible ? titleW : 10, 22)
+        launcher["favPanelTitle"].Move(visible ? favInnerX : 18, drawerY + 11, visible ? titleTextW : 10, 22)
         launcher["favPanelTitle"].Visible := visible
+    }
+    if launcher.Has("favInfoBtn") {
+        launcher["favInfoBtn"].Move(visible ? infoBtnX : 18, drawerY + 11, infoBtnW, 22)
+        launcher["favInfoBtn"].Visible := visible
     }
     if launcher.Has("favPinBtn") {
         launcher["favPinBtn"].Move(visible ? pinBtnX : 18, drawerY + 10)
@@ -2718,7 +3001,6 @@ ShowLauncherWindow(posOpt := "Center") {
     ApplyLauncherHeaderAndStatsToUi()
     SetLauncherDrawerVisible(launcherExpanded)
 
-    ; Dokładny wymiar obszaru klienta bez użycia AutoSize (które nigdy nie zmniejsza okna i dodaje margines przy każdym wywołaniu)
     clientW := launcherExpanded ? (drawerX + drawerW + 18) : (18 + 376 + 18)
 
     baseBottom := drawerY + drawerH + 16
@@ -2775,7 +3057,7 @@ ToggleFavEditMode(*) {
 ; --- 1. OKNO GŁÓWNE (LAUNCHER) ---
 global launcherGui := ""
 global drawerGap := 16
-global drawerW := 296
+global drawerW := 304
 global drawerX := 18 + 376 + drawerGap
 global drawerY := 16
 global drawerH := 360
@@ -2835,7 +3117,6 @@ InitLauncherGui() {
         initialNickDisplay
     )
 
-    ; Przycisk szybkiego odświeżania statystyk z API (↻)
     launcherGui.SetFont("s10 Bold", "Segoe UI")
     launcher["refreshStatsBtn"] := launcherGui.Add(
         "Button",
@@ -2845,7 +3126,6 @@ InitLauncherGui() {
     RegisterControlTooltip(launcher["refreshStatsBtn"], "Odśwież statystyki i portfel z profilu API")
     launcher["refreshStatsBtn"].OnEvent("Click", (*) => RefreshLauncherProfileAndStats(true, true))
 
-    ; --- 6 prostokątów w 2 rzędach (2 x 3) wyrównanych do szerokości przycisków (260 px) ---
     statCols := 3
     statRows := 2
     statGapX := 5
@@ -2973,7 +3253,6 @@ InitLauncherGui() {
     )
     btnOpenWyprawy.OnEvent("Click", (*) => SwitchWindow("WYPRAWY"))
 
-    ; --- Znak wodny z numerem wersji w lewym dolnym rogu ---
     expandBtnW := 34
     expandBtnH := 24
     expandBtnX := 18 + panelW - expandBtnW
@@ -2987,7 +3266,6 @@ InitLauncherGui() {
     ))
     launcherGui.SetFont("s10 Norm", "Segoe UI")
 
-    ; --- Strzałka >> w prawym dolnym rogu głównego okna ---
     launcher["expandBtn"] := launcherGui.Add(
         "Button",
         "x" expandBtnX " y" expandBtnY " w" expandBtnW " h" expandBtnH,
@@ -2996,9 +3274,8 @@ InitLauncherGui() {
     RegisterControlTooltip(launcher["expandBtn"], "Rozwiń lub zwiń dodatkowy panel")
     launcher["expandBtn"].OnEvent("Click", ToggleLauncherDrawer)
 
-    ; --- Panel rozwijany po prawej stronie z przyciskami pineski, edycji i + ---
     drawerGap := 16
-    drawerW := 296
+    drawerW := 304
     drawerX := 18 + panelW + drawerGap
     drawerY := 16
     drawerH := (expandBtnY + expandBtnH) - drawerY
@@ -3014,18 +3291,29 @@ InitLauncherGui() {
     miniBtnW := 26
     miniBtnH := 24
     miniGap := 5
-    titleW := favInnerW - (miniBtnW * 3 + miniGap * 2 + 6)
+    infoBtnW := 22
+    titleTextW := 134
 
     launcherGui.SetFont("s10.5 Bold", "Segoe UI")
     launcher["favPanelTitle"] := launcherGui.Add(
         "Text",
-        "x" favInnerX " y" (drawerY + 11) " w" titleW " h22 BackgroundTrans Hidden",
+        "x" favInnerX " y" (drawerY + 11) " w" titleTextW " h22 BackgroundTrans Hidden",
         "Ulubione komendy"
     )
 
-    pinBtnX := favInnerX + titleW + 6
-    editBtnX := pinBtnX + miniBtnW + miniGap
-    addBtnX := editBtnX + miniBtnW + miniGap
+    infoBtnX := favInnerX + titleTextW + 4
+    addBtnX := favInnerX + favInnerW - miniBtnW
+    editBtnX := addBtnX - miniGap - miniBtnW
+    pinBtnX := editBtnX - miniGap - miniBtnW
+
+    launcherGui.SetFont("s9 Bold Italic", "Georgia")
+    launcher["favInfoBtn"] := launcherGui.Add(
+        "Button",
+        "x" infoBtnX " y" (drawerY + 11) " w" infoBtnW " h22 Hidden",
+        "i"
+    )
+    RegisterControlTooltip(launcher["favInfoBtn"], "Poradnik: Ulubione komendy")
+    launcher["favInfoBtn"].OnEvent("Click", (*) => ShowModuleGuide("FAVORITES", launcherGui))
 
     launcherGui.SetFont("s10 Norm", "Segoe MDL2 Assets")
     launcher["favPinBtn"] := launcherGui.Add(
@@ -3086,14 +3374,14 @@ global sssGui := Gui(, "Ulepszanie kart do SSS")
 sssGui.SetFont("s10", "Segoe UI")
 
 global sss := Map()
-rowTopY := 16
+AddModuleHeaderWithInfo(sssGui, "Ulepszenie do SSS", "SSS", 336, 18, 20)
 
-sssGui.Add("Text", "xm y" (rowTopY + 3), "WID karty:")
-sss["widInput"] := sssGui.Add("Edit", "x+6 y" rowTopY " w92", "")
+sssGui.Add("Text", "xm y+0", "WID karty:")
+sss["widInput"] := sssGui.Add("Edit", "x+6 yp-3 w92", "")
 SetEditPlaceholder(sss["widInput"], "np. 2109691")
 
-sssGui.Add("Text", "x+10 y" (rowTopY + 3), "Ranga karty:")
-sss["rankList"] := sssGui.Add("DropDownList", "x+6 y" (rowTopY - 1) " w48 Choose1", ["E", "D", "C", "B", "A", "S"])
+sssGui.Add("Text", "x+10 yp+3", "Ranga karty:")
+sss["rankList"] := sssGui.Add("DropDownList", "x+6 yp-4 w48 Choose1", ["E", "D", "C", "B", "A", "S"])
 
 sss["tsundereChk"] := sssGui.Add("CheckBox", "xm y+16", "Zmień charakter na Tsundere")
 sss["tsundereChk"].GetPos(&leftX, &chkY)
@@ -3148,16 +3436,16 @@ global resGui := Gui(, "Restarter")
 resGui.SetFont("s10", "Segoe UI")
 
 global res := Map()
-resRowY := 16
+AddModuleHeaderWithInfo(resGui, "Restarter", "RESTARTER", 295, 18, 20)
 
-lblWid := resGui.Add("Text", "xm y" (resRowY + 3), "WID karty:")
-lblWid.GetPos(&resLeftX)
+lblWid := resGui.Add("Text", "xm y+0", "WID karty:")
+lblWid.GetPos(&resLeftX, &resRowY)
 
-res["widInput"] := resGui.Add("Edit", "x+6 y" resRowY " w88", "")
+res["widInput"] := resGui.Add("Edit", "x+6 y" (resRowY - 3) " w88", "")
 SetEditPlaceholder(res["widInput"], "np. 2357574")
 
-resGui.Add("Text", "x+12 y" (resRowY + 3), "Powtórzeń:")
-res["repInput"] := resGui.Add("Edit", "x+6 y" resRowY " w45 Number", "3")
+resGui.Add("Text", "x+12 y" resRowY, "Powtórzeń:")
+res["repInput"] := resGui.Add("Edit", "x+6 y" (resRowY - 3) " w45 Number", "3")
 
 res["repInput"].GetPos(&resLastX, , &resLastW)
 resRightEdge := resLastX + resLastW
@@ -3187,12 +3475,12 @@ global figGui := Gui(, "Kalkulator figurki — Krok 1/3: Ekwipunek")
 figGui.SetFont("s10", "Segoe UI")
 
 global fig := Map()
-figGui.Add("Text", "xm ym w560", "Wklej wiadomości z ekwipunkiem z gry (1, 2 lub 3 części):")
+AddModuleHeaderWithInfo(figGui, "Kalkulator figurki", "FIGURKA", 560, 18, 18)
+
+figGui.Add("Text", "xm y+0 w560", "Wklej wiadomości z ekwipunkiem z gry (1, 2 lub 3 części):")
 fig["invEdit"] := figGui.Add("Edit", "xm y+8 w560 h250 +Multi +WantReturn +HScroll", "")
 fig["invEdit"].OnEvent("Focus", OnFigInvFocus)
 fig["invEdit"].OnEvent("LoseFocus", OnFigInvLoseFocus)
-
-fig["hintText"] := MarkCustomThemed(figGui.Add("Text", "xm y+8 w560 c" GetTheme().mutedText, "Program chroni zapas pod założenie części (w jakości figurki) i przy wyzerowaniu elementu aktualizuje ID wyższych pozycji."))
 
 figContainerW := 560
 figBtnGap := 10
@@ -3235,7 +3523,9 @@ InitExpeditionsGui() {
     wypRows := []
     wypTableW := 640
 
-    wyp["bgWatchChk"] := wypGui.Add("CheckBox", "xm ym w" wypTableW, "Sprawdzaj w tle czy jakaś karta zakończyła wyprawę i otrzymuj powiadomienia")
+    AddModuleHeaderWithInfo(wypGui, "Wyprawy", "WYPRAWY", wypTableW, 18, 18)
+
+    wyp["bgWatchChk"] := wypGui.Add("CheckBox", "xm y+0 w" wypTableW, "Sprawdzaj w tle czy jakaś karta zakończyła wyprawę i otrzymuj powiadomienia")
     wyp["bgWatchChk"].Value := bgExpWatchEnabled ? 1 : 0
     wyp["bgWatchChk"].OnEvent("Click", ToggleBgExpWatchAction)
 
@@ -3244,10 +3534,10 @@ InitExpeditionsGui() {
     wyp["pullBtn"] := wypGui.Add("Button", "x+10 yp w" wypBtnW " h32 Disabled", "Ściągnij wszystkie gotowe")
 
     wyp["statusText"] := MarkCustomThemed(wypGui.Add("Text", "xm y+10 w" wypTableW " c" theme.text, "Status: jeszcze nie sprawdzono. Kanał: #przygody"))
+    wyp["statusText"].GetPos(, &stY, , &stH)
 
-    ; --- Nagłówek tabeli ---
     tblX := 16
-    tblY := 124
+    tblY := stY + stH + 10
     rowH := 28
 
     wyp["tblHeaderBg"] := MarkCustomThemed(wypGui.Add("Text", "x" tblX " y" tblY " w" wypTableW " h26 Background" theme.tblHeaderBg, ""))
@@ -3262,7 +3552,6 @@ InitExpeditionsGui() {
     wyp["tblHeaderLabels"].Push(MarkCustomThemed(wypGui.Add("Text", "x" (tblX + 430) " y" (tblY + 5) " w75  h16 c" theme.tblHeaderText " BackgroundTrans", "ZOSTAŁO")))
     wyp["tblHeaderLabels"].Push(MarkCustomThemed(wypGui.Add("Text", "x" (tblX + 510) " y" (tblY + 5) " w72  h16 c" theme.tblHeaderText " BackgroundTrans", "KONIEC")))
 
-    ; --- Pula 10 wierszy na wyprawy ---
     Loop 10 {
         idx := A_Index
         ry := tblY + 26 + (idx - 1) * (rowH + 1)
@@ -3319,7 +3608,6 @@ InitExpeditionsGui() {
     wypGui.OnEvent("Close", (*) => ExitApp())
 }
 
-; Start aplikacji - pokazujemy tylko okno główne
 ApplyWindowIcon(sssGui, iconPath)
 ApplyWindowIcon(resGui, iconPath)
 ApplyWindowIcon(figGui, iconPath)
@@ -3529,16 +3817,23 @@ OnCustomMenuBarMouseMove(wParam, lParam, msg, hwnd) {
         return
 
     theme := GetTheme()
+    deadGuis := []
 
     if (hoveredMenuBarItemHwnd != 0) {
-        for _, bar in customMenuBars {
+        for guiHwnd, bar in customMenuBars {
+            if !DllCall("IsWindow", "Ptr", guiHwnd) {
+                deadGuis.Push(guiHwnd)
+                continue
+            }
             if !IsObject(bar) || !bar.HasProp("items")
                 continue
             for _, item in bar.items {
-                if (item.ctrl.Hwnd = hoveredMenuBarItemHwnd && DllCall("IsWindow", "Ptr", hoveredMenuBarItemHwnd)) {
-                    item.ctrl.Opt("Background" theme.panelBg)
-                    item.ctrl.SetFont("c" theme.text)
-                    item.ctrl.Redraw()
+                try {
+                    if (item.ctrl.Hwnd = hoveredMenuBarItemHwnd && DllCall("IsWindow", "Ptr", hoveredMenuBarItemHwnd)) {
+                        item.ctrl.Opt("Background" theme.panelBg)
+                        item.ctrl.SetFont("c" theme.text)
+                        item.ctrl.Redraw()
+                    }
                 }
             }
         }
@@ -3546,19 +3841,30 @@ OnCustomMenuBarMouseMove(wParam, lParam, msg, hwnd) {
     }
 
     if ctrlHwnd {
-        for _, bar in customMenuBars {
+        for guiHwnd, bar in customMenuBars {
+            if !DllCall("IsWindow", "Ptr", guiHwnd) {
+                deadGuis.Push(guiHwnd)
+                continue
+            }
             if !IsObject(bar) || !bar.HasProp("items")
                 continue
             for _, item in bar.items {
-                if (item.ctrl.Hwnd = ctrlHwnd) {
-                    hoveredMenuBarItemHwnd := ctrlHwnd
-                    item.ctrl.Opt("Background" theme.btnHoverBg)
-                    item.ctrl.SetFont("c" theme.text)
-                    item.ctrl.Redraw()
-                    return
+                try {
+                    if (item.ctrl.Hwnd = ctrlHwnd) {
+                        hoveredMenuBarItemHwnd := ctrlHwnd
+                        item.ctrl.Opt("Background" theme.btnHoverBg)
+                        item.ctrl.SetFont("c" theme.text)
+                        item.ctrl.Redraw()
+                        break 2
+                    }
                 }
             }
         }
+    }
+
+    for _, deadHwnd in deadGuis {
+        if customMenuBars.Has(deadHwnd)
+            customMenuBars.Delete(deadHwnd)
     }
 }
 
@@ -3580,13 +3886,11 @@ AttachThemedMenuBar(guiObj, topOffset := 28) {
     theme := GetTheme()
     barH := 26
 
-    ; Przesuń wszystkie dotychczasowe kontrolki okna w dół o topOffset
     for ctrl in guiObj {
         ctrl.GetPos(&cx, &cy)
         ctrl.Move(, cy + topOffset)
     }
 
-    ; Tworzymy pasek z małą szerokością początkową, aby nie rozpychał okna przed Show("AutoSize")
     bgCtrl := MarkCustomThemed(guiObj.Add("Text", "x0 y0 w160 h" barH " Background" theme.panelBg, ""))
     lineCtrl := MarkCustomThemed(guiObj.Add("Text", "x0 y" barH " w160 h1 Background" theme.btnBorder, ""))
 
@@ -3632,7 +3936,6 @@ SyncThemedMenuBar(guiObj) {
 
     theme := GetTheme()
 
-    ; Pobierz rzeczywistą szerokość klienta po wyrenderowaniu okna
     clientW := 0
     try guiObj.GetClientPos(, , &clientW, )
     if (!clientW || clientW < 152) {
@@ -3702,7 +4005,6 @@ ShowThemeSettings(*) {
     thmGui.Add("Text", "xm ym w360", "Wybierz motyw interfejsu (zapisywany w config.ini):")
     ddlTheme := thmGui.Add("DropDownList", "xm y+8 w360 Choose" selectedIdx, themeNames)
 
-    ; --- Kafelek podglądu na żywo ---
     thmGui.Add("Text", "xm y+14 w360", "Podgląd palety kolorów:")
     prevBg := MarkCustomThemed(thmGui.Add("Text", "xm y+6 w360 h76 Background" curTheme.panelBg, ""))
     prevBg.GetPos(&px, &py)
@@ -5805,6 +6107,7 @@ SimulateFigureBuild(items, targetQual, skippedParts := "") {
     }
 }
 
+
 FillPartFromVInv(vInv, partName, mode, targetQual, reqPK, currentPK, equipSlot, reservedForEquip, usedLog, partCmds) {
     global PKMatrix
 
@@ -5887,181 +6190,121 @@ FillPartFromVInv(vInv, partName, mode, targetQual, reqPK, currentPK, equipSlot, 
     return currentPK
 }
 
-; =====================================
-; WSPÓLNE ZATRZYMYWANIE I WYSYŁANIE
-; =====================================
-
-StopCurrentMacro(*) {
-    global running, activeMode
-
-    if !running
-        return
-
-    running := false
-
-    if (activeMode = "SSS")
-        SetSSSControlsState(true)
-    else if (activeMode = "RESTARTER")
-        SetRestarterControlsState(true)
-    else if (activeMode = "FIGURKA")
-        SetFigSendControlsState(true)
-    else if (activeMode = "WYPRAWY")
-        SetWypControlsState(true)
-
-    SetFavoriteControlsState(true)
-
-    ToolTip("MAKRO ZATRZYMANE")
-    SetTimer(() => ToolTip(), -1500)
-}
-
-SendToChannel(channel, command) {
-    global running
-
-    if !running
-        return false
-
-    if !WinExist("ahk_exe Discord.exe") {
-        running := false
-        ToolTip("Nie znaleziono Discorda!")
-        SetTimer(() => ToolTip(), -2000)
-        return false
-    }
-
-    WinActivate("ahk_exe Discord.exe")
-    Sleep(400)
-    if !running
-        return false
-
-    Send("^k")
-    Sleep(500)
-    SendText("#" channel)
-    Sleep(800)
-    if !running
-        return false
-
-    Send("{Enter}")
-    Sleep(700)
-    if !running
-        return false
-
-    SendText(command)
-    Sleep(500)
-    Send("{Enter}")
-    Sleep(700)
-
-    return true
-}
-
-Wait(ms) {
-    global running
-    elapsed := 0
-    while elapsed < ms {
-        if !running
-            return false
-        Sleep(100)
-        elapsed += 100
-    }
-    return true
-}
 
 ; =====================================
-; KOŃCOWE OKNO INFORMACYJNE (DLA SSS)
+; WSPÓLNE FUNKCJE POMOCNICZE (DISCORD / STOPER / ZATRZYMYWANIE)
 ; =====================================
 
 ShowCompletionGui(wid, message) {
     global iconPath
     theme := GetTheme()
 
-    assetsDir := EnsureTempAssetsDir()
-    imageUrl := "https://cdn2.shinden.eu/profile/" . wid . ".webp"
-    webpPath := assetsDir . "\card_" . wid . ".webp"
-    pngPath := assetsDir . "\card_" . wid . ".png"
-    psScriptPath := assetsDir . "\convert_webp_" . wid . ".ps1"
-    imageReady := false
+    doneGui := Gui("+AlwaysOnTop", "Zadanie ukończone")
+    doneGui.SetFont("s10", "Segoe UI")
+    doneGui.MarginX := 16
+    doneGui.MarginY := 14
+    ApplyWindowIcon(doneGui, iconPath)
 
-    try {
-        http := ComObject("WinHttp.WinHttpRequest.5.1")
-        http.Open("GET", imageUrl, false)
-        http.Send()
+    doneGui.Add("Text", "xm ym w280", message)
 
-        if (http.Status = 200) {
-            stream := ComObject("ADODB.Stream")
-            stream.Type := 1
-            stream.Open()
-            stream.Write(http.ResponseBody)
-            stream.SaveToFile(webpPath, 2)
-            stream.Close()
+    copyBtn := doneGui.Add("Button", "xm y+14 w135 h30", "Kopiuj WID")
+    okBtn := doneGui.Add("Button", "x+10 yp w135 h30 Default", "OK")
 
-            psScript := "param([string]$SourcePath,[string]$DestinationPath)`n"
-                . "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName PresentationCore;`n"
-                . "$decoder = [System.Windows.Media.Imaging.BitmapDecoder]::Create([Uri]::new($SourcePath), [System.Windows.Media.Imaging.BitmapCreateOptions]::PreservePixelFormat, [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad);`n"
-                . "$encoder = New-Object System.Windows.Media.Imaging.PngBitmapEncoder; $encoder.Frames.Add($decoder.Frames[0]);`n"
-                . "$outputStream = [System.IO.File]::Open($DestinationPath, [System.IO.FileMode]::Create);`n"
-                . "try { $encoder.Save($outputStream) } finally { $outputStream.Dispose() }"
+    ApplyThemeToGui(doneGui, theme)
 
-            FileAppend(psScript, psScriptPath, "UTF-8")
+    copyBtn.OnEvent("Click", (*) => (
+        A_Clipboard := wid,
+        ToolTip("Skopiowano WID: " wid),
+        SetTimer(() => ToolTip(), -1500)
+    ))
+    okBtn.OnEvent("Click", (*) => doneGui.Destroy())
+    doneGui.OnEvent("Close", (*) => doneGui.Destroy())
 
-            powershellPath := A_WinDir . "\System32\WindowsPowerShell\v1.0\powershell.exe"
-            sysnativePath := A_WinDir . "\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
-            if (A_PtrSize = 4 && FileExist(sysnativePath))
-                powershellPath := sysnativePath
-
-            if FileExist(powershellPath) && FileExist(webpPath) {
-                commandLine := '"' . powershellPath . '" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'
-                    . psScriptPath . '" "' . webpPath . '" "' . pngPath . '"'
-                exitCode := RunWait(commandLine, , "Hide")
-                imageReady := (exitCode = 0 && FileExist(pngPath))
-            }
-        }
-    } catch {
-        imageReady := false
-    }
-
-    completionGui := Gui(, "Zadanie ukończone")
-    completionGui.SetFont("s10", "Segoe UI")
-    completionGui.MarginX := 10
-    completionGui.MarginY := 10
-    ApplyWindowIcon(completionGui, iconPath)
-
-    completionGui.Add("Text", "xm w475 Center", message)
-
-    if imageReady {
-        completionGui.Add("Picture", "xm y+12 w475 h667", pngPath)
-    } else {
-        completionGui.Add(
-            "Text",
-            "xm y+15 w475 Center",
-            "Nie udało się pobrać lub odczytać zdjęcia karty.`nSprawdź, czy Windows ma WebP Image Extensions."
-        )
-    }
-
-    okButton := completionGui.Add("Button", "xm y+12 w475 h30 Default", "OK")
-
-    ApplyThemeToGui(completionGui, theme)
-
-    closeGui := (*) => CloseCompletionGui(completionGui, webpPath, pngPath, psScriptPath)
-    okButton.OnEvent("Click", closeGui)
-    completionGui.OnEvent("Close", closeGui)
-    completionGui.Show("AutoSize")
+    doneGui.Show("AutoSize Center")
+    okBtn.Focus()
 }
 
-CloseCompletionGui(gui, webpPath, pngPath, psScriptPath) {
-    gui.Destroy()
-    try FileDelete(webpPath)
-    try FileDelete(pngPath)
-    try FileDelete(psScriptPath)
+StopCurrentMacro(*) {
+    global running
+    if !running {
+        ToolTip("Żadne makro nie jest uruchomione.")
+        SetTimer(() => ToolTip(), -1200)
+        return
+    }
+
+    running := false
+    SetSSSControlsState(true)
+    SetRestarterControlsState(true)
+    SetFigSendControlsState(true)
+    SetWypControlsState(true)
+    SetFavoriteControlsState(true)
+
+    ToolTip("MAKRO ZATRZYMANE")
+    SetTimer(() => ToolTip(), -1500)
 }
 
+SendToChannel(channel, text) {
+    global running
+    if !running
+        return false
 
-SetAppThemeMode(isDark) {
-    static uxtheme := DllCall("LoadLibrary", "Str", "uxtheme.dll", "Ptr")
-    static SetPreferredAppMode := DllCall("GetProcAddress", "Ptr", uxtheme, "Ptr", 135, "Ptr")
-    static FlushMenuThemes := DllCall("GetProcAddress", "Ptr", uxtheme, "Ptr", 136, "Ptr")
+    if !WinExist("ahk_exe Discord.exe") {
+        MsgBox("Nie znaleziono otwartego Discorda.")
+        running := false
+        return false
+    }
 
-    ; 2 = ForceDark (ciemny), 3 = ForceLight (jasny nawet gdy Windows jest ciemny)
-    mode := isDark ? 2 : 3
-    if (SetPreferredAppMode)
-        DllCall(SetPreferredAppMode, "Int", mode)
-    if (FlushMenuThemes)
+    WinActivate("ahk_exe Discord.exe")
+    if !WinWaitActive("ahk_exe Discord.exe", , 2)
+        return false
+
+    Sleep(150)
+    Send("^k")
+    Sleep(250)
+
+    A_Clipboard := ""
+    A_Clipboard := channel
+    if !ClipWait(1)
+        return false
+    Send("^v")
+    Sleep(450)
+    Send("{Enter}")
+    Sleep(350)
+
+    if !running
+        return false
+
+    A_Clipboard := ""
+    A_Clipboard := text
+    if !ClipWait(1)
+        return false
+    Send("^v")
+    Sleep(150)
+    Send("{Enter}")
+    return true
+}
+
+Wait(ms) {
+    global running
+    start := A_TickCount
+    while (A_TickCount - start < ms) {
+        if !running
+            return false
+        Sleep(50)
+    }
+    return true
+}
+
+SetAppThemeMode(isDark := true) {
+    uxtheme := DllCall("GetModuleHandle", "Str", "uxtheme", "Ptr")
+    if !uxtheme
+        uxtheme := DllCall("LoadLibrary", "Str", "uxtheme", "Ptr")
+
+    SetPreferredAppMode := DllCall("GetProcAddress", "Ptr", uxtheme, "Ptr", 135, "Ptr")
+    FlushMenuThemes := DllCall("GetProcAddress", "Ptr", uxtheme, "Ptr", 136, "Ptr")
+
+    if SetPreferredAppMode
+        DllCall(SetPreferredAppMode, "Int", isDark ? 2 : 3)
+    if FlushMenuThemes
         DllCall(FlushMenuThemes)
 }
