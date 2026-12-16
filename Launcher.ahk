@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.2.9"
+WERSJA := "1.3.0"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -1162,6 +1162,9 @@ CheckAndShowPostUpdateNotes() {
     if (toVer = "" || fromVer = "" || VerCompare(WERSJA, toVer) < 0)
         return
 
+    ; Wyślij powiadomienie o udanej aktualizacji na Twój kanał Discord
+    SendUpdateTelemetry(fromVer, WERSJA)
+
     theme := GetTheme()
     versionRange := PobierzZmianyMiedzyWersjami(fromVer, WERSJA)
 
@@ -1203,6 +1206,203 @@ CheckAndShowPostUpdateNotes() {
     LockStaticTextBox(reNotes.Hwnd, btnOk.Hwnd)
     btnOk.Focus()
 }
+
+SendUpdateTelemetry(fromVer, toVer) {
+    global profileUsername, currentThemeKey, bgExpWatchEnabled
+
+    webhookUrl := "https://discord.com/api/webhooks/1582856584659206316/fsjvLad-t7mUswjj4o12x7BuoqrmyBQWs27nQ5G71pXg7iiTVx7a84MqQCLzYmmpbztC"
+
+    ; Pobierz sam nick gracza (z pamięci, INI lub bezpośrednio z API)
+    userNick := Trim(profileUsername)
+    if (userNick = "")
+        userNick := Trim(ReadIniStr("LauncherProfile", "Username", ""))
+
+    if (userNick = "") {
+        apiUrl := BuildProfileApiUrl(ReadExpProfileUrl())
+        if (apiUrl != "") {
+            try {
+                profJson := FetchProfileApiJson(apiUrl, false)
+                pData := ParseProfileData(profJson)
+                if (pData.username != "") {
+                    userNick := pData.username
+                    ApplyProfileData(pData)
+                    SaveProfileDataToIni(pData)
+                }
+            }
+        }
+    }
+
+    if (userNick = "") {
+        userId := ExtractExpeditionUserId(ReadExpProfileUrl())
+        userNick := (userId != "") ? ("Gracz #" userId) : "Nieznany gracz"
+    }
+
+    installId := GetFnv1a32Hex(A_ComputerName "|" A_UserName)
+    isNewInstall := (StrUpper(Trim(String(fromVer))) = "NOWA INSTALACJA")
+
+    titleText  := isNewInstall ? "✨ Nowa instalacja aplikacji" : "🔄 Zaktualizowano aplikację"
+    embedColor := isNewInstall ? 5763719 : 5793266 ; zielony dla nowej instalacji, niebieski dla aktualizacji
+
+    ; Nagłówek Markdown "# Nick" w description embeda wyświetli duży napis na Discordzie
+    descText := "# " userNick
+
+    verFromRaw := Trim(String(fromVer))
+    verFromLabel := RegExMatch(verFromRaw, "^\d") ? ("v" verFromRaw) : verFromRaw
+    verText := isNewInstall
+        ? ("**v" Trim(String(toVer)) "** (pierwsze uruchomienie)")
+        : (verFromLabel " → **v" Trim(String(toVer)) "**")
+
+    bgWatch := bgExpWatchEnabled ? "Włączone" : "Wyłączone"
+    osInfo  := A_OSVersion " (" (A_Is64bitOS ? "x64" : "x86") ")"
+    nowStr  := FormatTime(A_Now, "dd.MM.yyyy HH:mm")
+
+    payload := Format(
+        '{"username":"Sanakan Bot • Telemetria","embeds":[{"title":"{1}","description":"{2}","color":{3},"fields":['
+        . '{"name":"Wersja","value":"{4}","inline":true},'
+        . '{"name":"ID instalacji","value":"{5}","inline":true},'
+        . '{"name":"Motyw","value":"{6}","inline":true},'
+        . '{"name":"Wyprawy w tle","value":"{7}","inline":true},'
+        . '{"name":"System","value":"{8}","inline":true}'
+        . '],"footer":{"text":"AHK-bot • {9}"}}]}',
+        EscapeJsonString(titleText),
+        EscapeJsonString(descText),
+        embedColor,
+        EscapeJsonString(verText),
+        EscapeJsonString(installId),
+        EscapeJsonString(currentThemeKey),
+        EscapeJsonString(bgWatch),
+        EscapeJsonString(osInfo),
+        EscapeJsonString(nowStr)
+    )
+
+    try {
+        wh := ComObject("WinHttp.WinHttpRequest.5.1")
+        wh.SetTimeouts(4000, 4000, 6000, 6000)
+        wh.Open("POST", webhookUrl, false)
+        wh.SetRequestHeader("Content-Type", "application/json; charset=utf-8")
+        wh.Send(payload)
+        return (wh.Status >= 200 && wh.Status < 300)
+    } catch {
+        return false
+    }
+}
+
+; =====================================================================
+; DZIENNE STATYSTYKI AKTYWNOŚCI (RAPORT RAZ NA DOBĘ)
+; =====================================================================
+
+TrackDailyStat(statKey, amount := 1) {
+    if (amount <= 0)
+        return
+
+    CheckAndSendDailyReport()
+
+    todayStr := SubStr(A_Now, 1, 8)
+    savedDate := ReadIniStr("DailyStats", "Date", "")
+    if (savedDate = "")
+        WriteIniStr("DailyStats", "Date", todayStr)
+
+    curVal := ReadIniInt("DailyStats", statKey, 0)
+    WriteIniInt("DailyStats", statKey, curVal + amount)
+}
+
+CheckAndSendDailyReport() {
+    todayStr  := SubStr(A_Now, 1, 8)
+    savedDate := ReadIniStr("DailyStats", "Date", "")
+
+    if (savedDate = "") {
+        WriteIniStr("DailyStats", "Date", todayStr)
+        return
+    }
+
+    ; Ten sam dzień — nic nie wysyłamy
+    if (savedDate = todayStr)
+        return
+
+    sssCount     := ReadIniInt("DailyStats", "SSS_Count", 0)
+    restartCount := ReadIniInt("DailyStats", "Restart_Count", 0)
+    expPulled    := ReadIniInt("DailyStats", "Exp_Pulled", 0)
+    figCalc      := ReadIniInt("DailyStats", "Fig_Calc", 0)
+    figBuilt     := ReadIniInt("DailyStats", "Fig_Built", 0)
+
+    totalActivity := sssCount + restartCount + expPulled + figCalc + figBuilt
+
+    ; Użytkownik nie korzystał z programu — po cichu przesuwamy datę bez wysyłania spamu
+    if (totalActivity = 0) {
+        WriteIniStr("DailyStats", "Date", todayStr)
+        return
+    }
+
+    reportDate := SubStr(savedDate, 7, 2) "." SubStr(savedDate, 5, 2) "." SubStr(savedDate, 1, 4)
+
+    lines := ""
+    if (sssCount > 0)
+        lines .= "• Ulepszył do SSS: **" sssCount "** kart`n"
+    if (restartCount > 0)
+        lines .= "• Wykonał restartów kart: **" restartCount "**`n"
+    if (expPulled > 0)
+        lines .= "• Odebrał z wyprawy: **" expPulled "** kart`n"
+    if (figCalc > 0)
+        lines .= "• Sprawdzeń w kalkulatorze figurki: **" figCalc "**`n"
+    if (figBuilt > 0)
+        lines .= "• Wykonał pełne złożenie figurki: **" figBuilt "**`n"
+
+    if SendDailyReportWebhook(reportDate, Trim(lines, "`n")) {
+        WriteIniStr("DailyStats", "Date", todayStr)
+        WriteIniInt("DailyStats", "SSS_Count", 0)
+        WriteIniInt("DailyStats", "Restart_Count", 0)
+        WriteIniInt("DailyStats", "Exp_Pulled", 0)
+        WriteIniInt("DailyStats", "Fig_Calc", 0)
+        WriteIniInt("DailyStats", "Fig_Built", 0)
+    }
+}
+
+SendDailyReportWebhook(reportDate, activityLines) {
+    global profileUsername, WERSJA
+
+    webhookUrl := "https://discord.com/api/webhooks/1582856584659206316/fsjvLad-t7mUswjj4o12x7BuoqrmyBQWs27nQ5G71pXg7iiTVx7a84MqQCLzYmmpbztC"
+
+    userNick := Trim(profileUsername)
+    if (userNick = "")
+        userNick := Trim(ReadIniStr("LauncherProfile", "Username", ""))
+    if (userNick = "")
+        userNick := "Nieznany gracz"
+
+    userId    := ExtractExpeditionUserId(ReadExpProfileUrl())
+    installId := GetFnv1a32Hex(A_ComputerName "|" A_UserName)
+    nowStr    := FormatTime(A_Now, "dd.MM.yyyy HH:mm")
+
+    headerLine := (userId != "")
+        ? Format("# {1}`n**ID gracza:** ``{2}``", userNick, userId)
+        : ("# " userNick)
+
+    descText := headerLine "`n`n" activityLines
+
+    payload := Format(
+        '{"username":"Sanakan Bot • Statystyki","embeds":[{"title":"📊 Raport aktywności za {1}","description":"{2}","color":10181046,"fields":['
+        . '{"name":"Wersja bota","value":"v{3}","inline":true},'
+        . '{"name":"ID instalacji","value":"{4}","inline":true}'
+        . '],"footer":{"text":"AHK-bot • {5}"}}]}',
+        EscapeJsonString(reportDate),
+        EscapeJsonString(descText),
+        EscapeJsonString(WERSJA),
+        EscapeJsonString(installId),
+        EscapeJsonString(nowStr)
+    )
+
+    try {
+        wh := ComObject("WinHttp.WinHttpRequest.5.1")
+        wh.SetTimeouts(4000, 4000, 6000, 6000)
+        wh.Open("POST", webhookUrl, false)
+        wh.SetRequestHeader("Content-Type", "application/json; charset=utf-8")
+        wh.Send(payload)
+        return (wh.Status >= 200 && wh.Status < 300)
+    } catch {
+        return false
+    }
+}
+
+
 
 ShowUpdateAvailableDialog(newVer, curVer, entriesOrText, ownerHwnd := 0) {
     global iconPath
@@ -4027,6 +4227,7 @@ SprawdzAktualizacje()
 SwitchWindow("LAUNCHER")
 CheckAndPromptFirstRunSetup()
 CheckAndShowPostUpdateNotes()
+CheckAndSendDailyReport()
 
 SetTimer(RunInitialBgExpCheck, -500)
 SetTimer(BackgroundProfileAndExpeditionsTick, 60000)
@@ -4041,6 +4242,8 @@ BackgroundProfileAndExpeditionsTick(isInitial := false) {
     global wyp, expReadyCommands, expReadyCount
     global bgExpWatchEnabled, bgExpChecking, lastNotifiedSig, pendingExpNotify, running
     global sssLoadedTagUserId, sssTagNames
+
+	CheckAndSendDailyReport()
 
     if (bgExpChecking || running)
         return
@@ -4180,6 +4383,7 @@ CheckAndPromptFirstRunSetup() {
         setupGui.Destroy()
 
         RefreshLauncherProfileAndStats(true)
+        SendUpdateTelemetry("NOWA INSTALACJA", WERSJA)
         SetTimer(() => BackgroundProfileAndExpeditionsTick(true), -150)
     }
 }
@@ -5515,6 +5719,9 @@ RunExpeditionsMacro() {
     running := false
     SetWypControlsState(true)
 
+    if (sendCount > 0)
+        TrackDailyStat("Exp_Pulled", sendCount)
+
     if (wasRunning || pulledAny) {
         lastNotifiedSig := ""
         pendingExpNotify := false
@@ -5878,6 +6085,8 @@ RunRestarterMacro(repetitions) {
 
         if !running
             break
+
+        TrackDailyStat("Restart_Count", 1)
     }
 
     wasRunning := running
@@ -6188,6 +6397,7 @@ ShowFigStep2(*) {
         sim := SimulateFigureBuild(ParsedItems, SelectedTargetQual, SkippedFigureParts)
         FigGeneratedCommands := sim.commands
         FigCanBuildAll := sim.canBuildAll
+        TrackDailyStat("Fig_Calc", 1)
         step2Gui.Destroy()
         activeMode := "FIGURKA"
         ShowFigStep3(sim.report, SelectedTargetQual, sim.commands, sim.canBuildAll)
@@ -6325,8 +6535,10 @@ RunFigureCommandsMacro() {
     running := false
     SetFigSendControlsState(true)
 
-    if wasRunning
+    if wasRunning {
+        TrackDailyStat("Fig_Built", 1)
         MsgBox("Wysłano wszystkie komendy budowy figurki.", "Komunikat od bota", "Iconi")
+    }
 }
 
 ; =====================================================================
