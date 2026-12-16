@@ -1,8 +1,9 @@
 [
   {
     "version": "1.2.8",
-    "date": "15.12.2026",
+    "date": "16.12.2026",
     "changes": [
+      "Hotfix na brak obrazka w ulepszaniu do SSS",
       "Dodano ostrzeżenie w Restarterze o potrzebie minimalnych wymagań dla restartu karty.",
       "Dodano ostrzeżenie w ulepszaczu do SSS o potrzebie minimalnych wymagań dla ulepszenia karty.",
       "Dodano przycisk do ręcznego sprawdzania aktualizacji.",

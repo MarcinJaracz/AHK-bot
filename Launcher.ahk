@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.2.8"
+WERSJA := "1.2.9"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -6577,9 +6577,79 @@ FillPartFromVInv(vInv, partName, mode, targetQual, reqPK, currentPK, equipSlot, 
 ; WSPÓLNE FUNKCJE POMOCNICZE (DISCORD / STOPER / ZATRZYMYWANIE)
 ; =====================================
 
+DownloadCardImageToPng(wid) {
+    assetsDir := EnsureTempAssetsDir()
+    imageUrl := "https://cdn2.shinden.eu/profile/" . wid . ".webp?t=" . A_TickCount
+    webpPath := assetsDir . "\card_" . wid . "_" . A_TickCount . ".webp"
+    pngPath := assetsDir . "\card_" . wid . "_" . A_TickCount . ".png"
+    psScriptPath := assetsDir . "\convert_webp_" . wid . "_" . A_TickCount . ".ps1"
+
+    try {
+        http := ComObject("WinHttp.WinHttpRequest.5.1")
+        http.SetTimeouts(4000, 4000, 8000, 8000)
+        http.Open("GET", imageUrl, false)
+        http.SetRequestHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+        http.SetRequestHeader("Referer", "https://alter.sanakan.pl/")
+        http.Send()
+
+        if (http.Status != 200)
+            return ""
+
+        if FileExist(webpPath)
+            FileDelete(webpPath)
+
+        stream := ComObject("ADODB.Stream")
+        stream.Type := 1
+        stream.Open()
+        stream.Write(http.ResponseBody)
+        stream.SaveToFile(webpPath, 2)
+        stream.Close()
+
+        if !FileExist(webpPath) || (FileGetSize(webpPath) = 0)
+            return ""
+
+        psScript := "param([string]$SourcePath,[string]$DestinationPath)`n"
+            . "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName PresentationCore;`n"
+            . "$decoder = [System.Windows.Media.Imaging.BitmapDecoder]::Create([Uri]::new($SourcePath), [System.Windows.Media.Imaging.BitmapCreateOptions]::PreservePixelFormat, [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad);`n"
+            . "$encoder = New-Object System.Windows.Media.Imaging.PngBitmapEncoder; $encoder.Frames.Add($decoder.Frames[0]);`n"
+            . "$outputStream = [System.IO.File]::Open($DestinationPath, [System.IO.FileMode]::Create);`n"
+            . "try { $encoder.Save($outputStream) } finally { $outputStream.Dispose() }"
+
+        if FileExist(psScriptPath)
+            FileDelete(psScriptPath)
+        FileAppend(psScript, psScriptPath, "UTF-8")
+
+        powershellPath := A_WinDir . "\System32\WindowsPowerShell\v1.0\powershell.exe"
+        sysnativePath := A_WinDir . "\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+        if (A_PtrSize = 4 && FileExist(sysnativePath))
+            powershellPath := sysnativePath
+
+        if FileExist(powershellPath) && FileExist(webpPath) {
+            commandLine := '"' . powershellPath . '" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'
+                . psScriptPath . '" "' . webpPath . '" "' . pngPath . '"'
+            RunWait(commandLine, , "Hide")
+        }
+
+        try FileDelete(webpPath)
+        try FileDelete(psScriptPath)
+    } catch {
+        try FileDelete(webpPath)
+        try FileDelete(psScriptPath)
+        return ""
+    }
+
+    return (FileExist(pngPath) && FileGetSize(pngPath) > 0) ? pngPath : ""
+}
+
 ShowCompletionGui(wid, message) {
     global iconPath
     theme := GetTheme()
+
+    cardImgPath := DownloadCardImageToPng(wid)
+    hasCardImg := (cardImgPath != "" && FileExist(cardImgPath))
+
+    ; Dopasowanie szerokości okna pod obrazek (proporcje karty 475x667 -> skalowane do 300x421)
+    winW := hasCardImg ? 320 : 280
 
     doneGui := Gui("+AlwaysOnTop", "Zadanie ukończone")
     doneGui.SetFont("s10", "Segoe UI")
@@ -6587,20 +6657,38 @@ ShowCompletionGui(wid, message) {
     doneGui.MarginY := 14
     ApplyWindowIcon(doneGui, iconPath)
 
-    doneGui.Add("Text", "xm ym w280", message)
+    doneGui.Add("Text", "xm ym w" winW " Center", message)
 
-    copyBtn := doneGui.Add("Button", "xm y+14 w135 h30", "Kopiuj WID")
-    okBtn := doneGui.Add("Button", "x+10 yp w135 h30 Default", "OK")
+    if hasCardImg {
+        imgW := 300
+        imgH := 421
+        imgX := 16 + (winW - imgW) // 2
+        cardPic := doneGui.Add("Picture", "x" imgX " y+12 w" imgW " h" imgH, cardImgPath)
+        RegisterControlTooltip(cardPic, "Otwórz kartę na Alterze: https://alter.sanakan.pl/card/" wid)
+        cardPic.OnEvent("Click", (*) => Run("https://alter.sanakan.pl/card/" wid))
+    }
+
+    btnGap := 10
+    btnW := (winW - btnGap) // 2
+    copyBtn := doneGui.Add("Button", "xm y+14 w" btnW " h32", "Kopiuj WID")
+    okBtn := doneGui.Add("Button", "x+" btnGap " yp w" btnW " h32 Default", "OK")
 
     ApplyThemeToGui(doneGui, theme)
+
+    CloseDoneGui(*) {
+        ClearHoverTooltip()
+        doneGui.Destroy()
+        if hasCardImg
+            try FileDelete(cardImgPath)
+    }
 
     copyBtn.OnEvent("Click", (*) => (
         A_Clipboard := wid,
         ToolTip("Skopiowano WID: " wid),
         SetTimer(() => ToolTip(), -1500)
     ))
-    okBtn.OnEvent("Click", (*) => doneGui.Destroy())
-    doneGui.OnEvent("Close", (*) => doneGui.Destroy())
+    okBtn.OnEvent("Click", CloseDoneGui)
+    doneGui.OnEvent("Close", CloseDoneGui)
 
     doneGui.Show("AutoSize Center")
     okBtn.Focus()
