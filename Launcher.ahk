@@ -3986,12 +3986,88 @@ CheckAndPromptFirstRunSetup()
 CheckAndShowPostUpdateNotes()
 
 SetTimer(RunInitialBgExpCheck, -500)
-SetTimer(BackgroundExpeditionCheck, 60000)
+SetTimer(BackgroundProfileAndExpeditionsTick, 60000)
 
 RunInitialBgExpCheck() {
     global firstBgCheckDone
     firstBgCheckDone := true
-    BackgroundExpeditionCheck(true)
+    BackgroundProfileAndExpeditionsTick(true)
+}
+
+BackgroundProfileAndExpeditionsTick(isInitial := false) {
+    global wyp, expReadyCommands, expReadyCount
+    global bgExpWatchEnabled, bgExpChecking, lastNotifiedSig, pendingExpNotify, running
+    global sssLoadedTagUserId, sssTagNames
+
+    if (bgExpChecking || running)
+        return
+
+    rawVal := ReadExpProfileUrl()
+    userId := ExtractExpeditionUserId(rawVal)
+    apiUrl := BuildProfileApiUrl(rawVal)
+    if (userId = "" || apiUrl = "")
+        return
+
+    bgExpChecking := true
+    try {
+        ; 1. Zawsze pobierz świeże dane z API (forceRefresh = true omija 30s cache)
+        jsonText := FetchProfileApiJson(apiUrl, true)
+
+        ; 2. Zaktualizuj portfel, karmę, nick i tagi w launcherze
+        profileData := ParseProfileData(jsonText)
+        sssTagNames := profileData.tags
+        sssLoadedTagUserId := userId
+        ApplyProfileData(profileData)
+        SaveProfileDataToIni(profileData)
+        ApplyLauncherHeaderAndStatsToUi()
+
+        ; 3. Zaktualizuj listę i czas wypraw w GUI (zawsze, nawet gdy okno nie jest zminimalizowane)
+        result := ParseAllExpeditionsFromApi(jsonText)
+        expReadyCommands := result.commands
+        expReadyCount := result.commands.Length
+        RenderExpeditionsTable(result.allRows)
+
+        if (expReadyCount > 0) {
+            sigParts := ""
+            for _, cmd in expReadyCommands
+                sigParts .= cmd "|"
+
+            if IsObject(wyp) && wyp.Has("statusText") && wyp.Has("pullBtn") {
+                wyp["statusText"].Text := "Aktywnych: " result.allRows.Length "/10 | Gotowe do odbioru: " expReadyCount " | Kanał: #przygody"
+                wyp["pullBtn"].Enabled := true
+            }
+
+            ; Powiadomienie pojawi się za każdym razem, gdy zestaw gotowych kart się zmieni (np. wróci kolejna karta),
+            ; niezależnie od tego, czy okno programu jest zminimalizowane, czy otwarte w tle
+            if (bgExpWatchEnabled && sigParts != lastNotifiedSig) {
+                lastNotifiedSig := sigParts
+                pendingExpNotify := true
+
+                kartPhrase := (expReadyCount = 1)
+                    ? "Gotowa jest 1 karta"
+                    : "Gotowych jest " expReadyCount " kart"
+
+                ; Wyczyszczenie poprzedniego dymka wymusza ponowne pojawienie się nowego powiadomienia w Windows 10/11
+                TrayTip()
+                Sleep(100)
+                TrayTip(
+                    kartPhrase "`n`nkliknij aby otworzyć okno z wyprawami.",
+                    "# Wyprawy",
+                    "Mute"
+                )
+            }
+        } else {
+            lastNotifiedSig := ""
+            pendingExpNotify := false
+            if IsObject(wyp) && wyp.Has("statusText") && wyp.Has("pullBtn") {
+                wyp["statusText"].Text := "Aktywnych: " result.allRows.Length "/10 | Nie ma nic do odebrania | Kanał: #przygody"
+                wyp["pullBtn"].Enabled := false
+            }
+        }
+    } catch {
+    } finally {
+        bgExpChecking := false
+    }
 }
 
 OnMessage(0x404, OnTrayIconMessage)
@@ -4061,7 +4137,7 @@ CheckAndPromptFirstRunSetup() {
         setupGui.Destroy()
 
         RefreshLauncherProfileAndStats(true)
-        SetTimer(() => BackgroundExpeditionCheck(true), -200)
+        SetTimer(() => BackgroundProfileAndExpeditionsTick(true), -150)
     }
 }
 
@@ -4569,7 +4645,7 @@ ShowProfileSettings(*) {
 
         RefreshLauncherProfileAndStats(true)
         RefreshSSSTagsFromProfile(true)
-        SetTimer(() => BackgroundExpeditionCheck(true), -150)
+        SetTimer(() => BackgroundProfileAndExpeditionsTick(true), -150)
     }
 }
 
@@ -4832,71 +4908,6 @@ OnTrayIconMessage(wParam, lParam, msg, hwnd) {
         SetTimer(() => RestoreExpeditionsWindow(), -10)
     }
 }
-
-BackgroundExpeditionCheck(ignoreMinState := false) {
-    global wyp, expReadyCommands, expReadyCount
-    global bgExpWatchEnabled, bgExpChecking, lastNotifiedSig, pendingExpNotify, running
-
-    if !bgExpWatchEnabled || bgExpChecking || running
-        return
-
-    if (!ignoreMinState && !IsAppMinimizedOrHidden())
-        return
-
-    rawVal := ReadExpProfileUrl()
-    userId := ExtractExpeditionUserId(rawVal)
-    apiUrl := BuildProfileApiUrl(rawVal)
-    if (userId = "" || apiUrl = "")
-        return
-
-    bgExpChecking := true
-    try {
-        jsonText := FetchProfileApiJson(apiUrl, ignoreMinState)
-        result := ParseAllExpeditionsFromApi(jsonText)
-
-        expReadyCommands := result.commands
-        expReadyCount := result.commands.Length
-        RenderExpeditionsTable(result.allRows)
-
-        if (expReadyCount > 0) {
-            sigParts := ""
-            for _, cmd in expReadyCommands
-                sigParts .= cmd "|"
-
-            if IsObject(wyp) && wyp.Has("statusText") && wyp.Has("pullBtn") {
-                wyp["statusText"].Text := "Aktywnych: " result.allRows.Length "/10 | Gotowe do odbioru: " expReadyCount " | Kanał: #przygody"
-                wyp["pullBtn"].Enabled := true
-            }
-
-            if (sigParts != lastNotifiedSig) {
-                lastNotifiedSig := sigParts
-                pendingExpNotify := true
-
-                kartPhrase := (expReadyCount = 1)
-                    ? "Gotowa jest 1 karta"
-                    : "Gotowych jest " expReadyCount " kart"
-
-                TrayTip(
-                    kartPhrase "`n`nkliknij aby otworzyć okno z wyprawami.",
-                    "# Wyprawy",
-                    "Mute"
-                )
-            }
-        } else {
-            lastNotifiedSig := ""
-            pendingExpNotify := false
-            if IsObject(wyp) && wyp.Has("statusText") && wyp.Has("pullBtn") {
-                wyp["statusText"].Text := "Aktywnych: " result.allRows.Length "/10 | Nie ma nic do odebrania | Kanał: #przygody"
-                wyp["pullBtn"].Enabled := false
-            }
-        }
-    } catch {
-    } finally {
-        bgExpChecking := false
-    }
-}
-
-
 
 CopySingleExpRowCmd(rowIndex, *) {
     global wypRows
@@ -5417,7 +5428,7 @@ StartExpeditionsMacro(*) {
 }
 
 RunExpeditionsMacro() {
-    global running, commands, sendCount
+    global running, commands, sendCount, lastNotifiedSig, pendingExpNotify
 
     for command in commands {
         if !running
@@ -5439,8 +5450,11 @@ RunExpeditionsMacro() {
     running := false
     SetWypControlsState(true)
 
-    if wasRunning
+    if wasRunning {
+        lastNotifiedSig := ""
+        pendingExpNotify := false
         MsgBox("Wysłano komendy ściągnięcia dla " sendCount " kart na #przygody.", "Wyprawy ukończone", "Iconi")
+    }
 }
 
 ; =====================================
