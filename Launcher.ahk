@@ -2382,6 +2382,10 @@ OnButtonCustomDraw(wParam, lParam, msg, hwnd) {
         if (btnType != 0 && btnType != 1)
             return
 
+        if (btnType = 1) {
+            DllCall("user32\SetWindowLongW", "Ptr", ctrlHwnd, "Int", -16, "Int", (style & ~0xF))
+        }
+
         theme := GetTheme()
         if !theme.isDark
             return
@@ -2398,11 +2402,12 @@ OnButtonCustomDraw(wParam, lParam, msg, hwnd) {
 
             isDisabled := (itemState & 0x04)
             isSelected := (itemState & 0x01)
+            isFocused  := (itemState & 0x10)
             isHot      := (itemState & 0x40)
 
             bgHex := isSelected ? theme.btnBorder : (isHot ? theme.btnHoverBg : theme.btnBg)
             txtHex := isDisabled ? theme.mutedText : theme.text
-            brdHex := isHot ? theme.linkText : theme.btnBorder
+            brdHex := (isHot || isFocused) ? theme.linkText : theme.btnBorder
 
             bgBgr  := HexToBgrColor(bgHex)
             txtBgr := HexToBgrColor(txtHex)
