@@ -2225,6 +2225,44 @@ global lastNotifiedSig := ""
 global pendingExpNotify := false
 global firstBgCheckDone := false
 
+; Cache odebranych kart (WID -> A_TickCount wysłania komendy)
+global recentlyPulledCards := Map()
+global pulledCardCacheTtlMs := 300000 ; 5 minut (5 * 60 * 1000 ms)
+
+MarkCardAsRecentlyPulled(cardId) {
+    global recentlyPulledCards
+    cleanId := Trim(String(cardId))
+    if (cleanId != "")
+        recentlyPulledCards[cleanId] := A_TickCount
+}
+
+IsCardRecentlyPulled(cardId) {
+    global recentlyPulledCards, pulledCardCacheTtlMs
+    cleanId := Trim(String(cardId))
+    if !recentlyPulledCards.Has(cleanId)
+        return false
+
+    age := A_TickCount - recentlyPulledCards[cleanId]
+    if (age >= 0 && age < pulledCardCacheTtlMs)
+        return true
+
+    ; Czas minął — zwalniamy pamięć dla tego wpisu
+    recentlyPulledCards.Delete(cleanId)
+    return false
+}
+
+CleanupPulledCardsCache() {
+    global recentlyPulledCards, pulledCardCacheTtlMs
+    now := A_TickCount
+    expired := []
+    for cardId, tick in recentlyPulledCards {
+        if (now - tick >= pulledCardCacheTtlMs || now < tick)
+            expired.Push(cardId)
+    }
+    for _, cardId in expired
+        recentlyPulledCards.Delete(cardId)
+}
+
 ; Stan kalkulatora figurki
 global ParsedItems := []
 global RawInventoryText := ""
@@ -5166,9 +5204,11 @@ FetchProfileApiJson(apiUrl, forceRefresh := false) {
     return responseText
 }
 
-ParseAllExpeditionsFromApi(jsonText) {
+ParseAllExpeditionsFromApi(jsonText) {	
     if (Trim(jsonText) = "")
         return { readyCount: 0, commands: [], allRows: [] }
+	
+	CleanupPulledCardsCache()
 
     expArrayContent := ExtractJsonArrayByKey(jsonText, "expeditions")
     if (expArrayContent = "")
@@ -5210,6 +5250,17 @@ ParseAllExpeditionsFromApi(jsonText) {
         timing := AnalyzeExpeditionTiming(startTimeStr, maxMinutes)
         if !IsObject(timing)
             continue
+		
+		; Jeśli karta była ściągnięta w ciągu ostatnich 5 minut — pomijamy ją całkowicie (znika z tabeli)
+        if IsCardRecentlyPulled(cardId)
+            continue
+
+        wasJustPulled := IsCardRecentlyPulled(cardId)
+        effectiveReady := (timing.isReady && !wasJustPulled)
+
+        remLabel := effectiveReady
+            ? "GOTOWA"
+            : (wasJustPulled ? "ODEBRANO*" : FormatDurationMinutes(timing.remSec / 60.0))
 
         allRows.Push({
             widUrl: widUrl,
@@ -5218,9 +5269,9 @@ ParseAllExpeditionsFromApi(jsonText) {
             name: charName,
             type: FormatExpeditionType(rawExpType),
             durText: FormatDurationMinutes(maxMinutes),
-            remText: timing.isReady ? "GOTOWA" : FormatDurationMinutes(timing.remSec / 60.0),
+            remText: remLabel,
             endText: FormatEndDateLabel(timing.endLocalTs),
-            isReady: timing.isReady,
+            isReady: effectiveReady,
             remSec: timing.remSec,
             cmd: "s.wyprawa koniec " cardId
         })
@@ -5434,6 +5485,9 @@ StartExpeditionsMacro(*) {
 
 RunExpeditionsMacro() {
     global running, commands, sendCount, lastNotifiedSig, pendingExpNotify
+    global expReadyCommands, expReadyCount, wyp
+
+    pulledAny := false
 
     for command in commands {
         if !running
@@ -5442,6 +5496,12 @@ RunExpeditionsMacro() {
         needSwitch := (sendCount = 0)
         if !SendToChannel("przygody", command, needSwitch)
             break
+
+        ; Zapisz WID karty do 5-minutowego cache'u po poprawnym wysłaniu komendy
+        if RegExMatch(command, "(\d+)\s*$", &mWid) {
+            MarkCardAsRecentlyPulled(mWid[1])
+            pulledAny := true
+        }
 
         sendCount++
 
@@ -5455,11 +5515,38 @@ RunExpeditionsMacro() {
     running := false
     SetWypControlsState(true)
 
-    if wasRunning {
+    if (wasRunning || pulledAny) {
         lastNotifiedSig := ""
         pendingExpNotify := false
-        MsgBox("Wysłano komendy ściągnięcia dla " sendCount " kart na #przygody.", "Wyprawy ukończone", "Iconi")
+        expReadyCommands := []
+        expReadyCount := 0
+        if IsObject(wyp) && wyp.Has("pullBtn")
+            wyp["pullBtn"].Enabled := false
+
+        ; Natychmiastowe przerysowanie tabeli z lokalnego cache'u API (forceRefresh = false)
+        apiUrl := BuildProfileApiUrl(ReadExpProfileUrl())
+        if (apiUrl != "") {
+            try {
+                cachedJson := FetchProfileApiJson(apiUrl, false)
+                result := ParseAllExpeditionsFromApi(cachedJson)
+                expReadyCommands := result.commands
+                expReadyCount := result.commands.Length
+                RenderExpeditionsTable(result.allRows)
+
+                if IsObject(wyp) && wyp.Has("statusText") {
+                    if (expReadyCount > 0) {
+                        wyp["statusText"].Text := "Aktywnych: " result.allRows.Length "/10 | Gotowe do odbioru: " expReadyCount " | Kanał: #przygody"
+                        wyp["pullBtn"].Enabled := true
+                    } else {
+                        wyp["statusText"].Text := "Aktywnych: " result.allRows.Length "/10 | Nie ma nic do odebrania | Kanał: #przygody"
+                    }
+                }
+            }
+        }
     }
+
+    if wasRunning
+        MsgBox("Wysłano komendy ściągnięcia dla " sendCount " kart na #przygody.", "Wyprawy ukończone", "Iconi")
 }
 
 ; =====================================
