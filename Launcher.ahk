@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.3.0"
+WERSJA := "1.3.1"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -1139,31 +1139,29 @@ CheckAndShowPostUpdateNotes() {
     EnsureConfigDir()
     fromVer := ""
     toVer   := ""
-    lastKnownVer := ""
+	lastKnownVer := ""
+    didAutoUpdate := false
 
     try {
         fromVer := Trim(String(IniRead(configIniPath, "Update", "PendingFromVer", "")))
         toVer   := Trim(String(IniRead(configIniPath, "Update", "PendingToVer", "")))
-        lastKnownVer := Trim(String(IniRead(configIniPath, "Update", "LastKnownVersion", "")))
+        didAutoUpdate := (IniRead(configIniPath, "Update", "AutoUpdated", "0") = "1")
     }
 
-    try IniWrite(WERSJA, configIniPath, "Update", "LastKnownVersion")
-
-    if (fromVer != "" || toVer != "") {
+    if (fromVer != "" || toVer != "" || didAutoUpdate) {
         try IniWrite("", configIniPath, "Update", "PendingFromVer")
         try IniWrite("", configIniPath, "Update", "PendingToVer")
+        try IniWrite("0", configIniPath, "Update", "AutoUpdated")
     }
-
-    if (toVer = "" && lastKnownVer != "" && VerCompare(WERSJA, lastKnownVer) > 0) {
-        fromVer := lastKnownVer
-        toVer   := WERSJA
+	
+	if (lastKnownVer != "" && ReadIniInt("Update", "InstallTelemetrySent", 0) = 0) {
+        WriteIniInt("Update", "InstallTelemetrySent", 1)
     }
+	
+    try IniWrite(WERSJA, configIniPath, "Update", "LastKnownVersion")
 
-    if (toVer = "" || fromVer = "" || VerCompare(WERSJA, toVer) < 0)
+    if (!didAutoUpdate || toVer = "" || fromVer = "" || VerCompare(WERSJA, toVer) != 0)
         return
-
-    ; Wyślij powiadomienie o udanej aktualizacji na Twój kanał Discord
-    SendUpdateTelemetry(fromVer, WERSJA)
 
     theme := GetTheme()
     versionRange := PobierzZmianyMiedzyWersjami(fromVer, WERSJA)
@@ -1285,6 +1283,18 @@ SendUpdateTelemetry(fromVer, toVer) {
     } catch {
         return false
     }
+}
+
+TrySendNewInstallTelemetry() {
+    global WERSJA
+    if (ReadIniInt("Update", "InstallTelemetrySent", 0) = 1)
+        return false
+
+    if SendUpdateTelemetry("NOWA INSTALACJA", WERSJA) {
+        WriteIniInt("Update", "InstallTelemetrySent", 1)
+        return true
+    }
+    return false
 }
 
 ; =====================================================================
@@ -1979,14 +1989,15 @@ ZaktualizujSkrypt(nowyKod, staraWersja := "", nowaWersja := "") {
             FileDelete(plikTmp)
         FileOpen(plikTmp, "w", "UTF-8").Write(nowyKod)
         FileCopy(A_ScriptFullPath, plikBak, true)
-        FileMove(plikTmp, A_ScriptFullPath, true)
+		FileMove(plikTmp, A_ScriptFullPath, true)
 
-        if (nowaWersja != "") {
-            WriteIniStr("Update", "PendingFromVer", staraWersja)
-            WriteIniStr("Update", "PendingToVer", nowaWersja)
-        }
+		if (nowaWersja != "") {
+			SendUpdateTelemetry(staraWersja, nowaWersja) ; <-- wysyłka tylko po realnym FileMove!
+			WriteIniStr("Update", "PendingFromVer", staraWersja)
+			WriteIniStr("Update", "PendingToVer", nowaWersja)
+		}
 
-        Reload()
+		Reload()
     } catch as err {
         MsgBox("Nie udało się zapisać aktualizacji:`n" err.Message, "Błąd", "Iconx")
     }
@@ -4383,7 +4394,7 @@ CheckAndPromptFirstRunSetup() {
         setupGui.Destroy()
 
         RefreshLauncherProfileAndStats(true)
-        SendUpdateTelemetry("NOWA INSTALACJA", WERSJA)
+        TrySendNewInstallTelemetry()
         SetTimer(() => BackgroundProfileAndExpeditionsTick(true), -150)
     }
 }
@@ -4891,6 +4902,7 @@ ShowProfileSettings(*) {
         closeModal()
 
         RefreshLauncherProfileAndStats(true)
+		TrySendNewInstallTelemetry()
         RefreshSSSTagsFromProfile(true)
         SetTimer(() => BackgroundProfileAndExpeditionsTick(true), -150)
     }

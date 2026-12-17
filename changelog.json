@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.3.1",
+    "date": "17.12.2026",
+    "changes": [
+      "Dopracowano telemertię"
+    ]
+  },
+  {
     "version": "1.3.0",
     "date": "16.12.2026",
     "changes": [
