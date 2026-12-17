@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.3.3"
+WERSJA := "1.3.4"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -832,6 +832,28 @@ SerializeChangelogJson(entries) {
     }
     out .= "]`r`n"
     return out
+}
+
+BumpPatchVersion(verStr) {
+    if RegExMatch(Trim(verStr), "^(\d+)\.(\d+)\.(\d+)$", &m)
+        return m[1] "." m[2] "." (Integer(m[3]) + 1)
+    return verStr
+}
+
+UpdateScriptVersionLine(newVer) {
+    try {
+        code := FileRead(A_ScriptFullPath, "UTF-8")
+        updatedCode := RegExReplace(code, 'm)^(WERSJA\s*:=\s*")[^"]+(")', "${1}" newVer "${2}", &count, 1)
+        if (count = 1 && updatedCode != code) {
+            f := FileOpen(A_ScriptFullPath, "w", "UTF-8")
+            f.Write(updatedCode)
+            f.Close()
+            return true
+        }
+    } catch as err {
+        MsgBox("Nie udało się zaktualizować zmiennej WERSJA w pliku skryptu:`n" err.Message, "Błąd zapisu", "Iconx")
+    }
+    return false
 }
 
 PushChangelog(changeText, targetVersion := "", customDate := "") {
@@ -7043,48 +7065,44 @@ StopCurrentMacro(*) {
     SetTimer(() => ToolTip(), -1500)
 }
 
-SendToChannel(channel, text, switchChannel := true) {
+SendToChannel(channel, command, switchChannel := true) {
     global running
+
     if !running
         return false
 
     if !WinExist("ahk_exe Discord.exe") {
-        MsgBox("Nie znaleziono otwartego Discorda.")
         running := false
+        ToolTip("Nie znaleziono Discorda!")
+        SetTimer(() => ToolTip(), -2000)
         return false
     }
 
     WinActivate("ahk_exe Discord.exe")
-    if !WinWaitActive("ahk_exe Discord.exe", , 2)
+    Sleep(350)
+    if !running
         return false
 
     if switchChannel {
-		Sleep(250)
-		Send("^k")
-		Sleep(600)
+        Send("^k")
+        Sleep(500)
+        SendText("#" channel)
+        Sleep(750)
+        if !running
+            return false
 
-		A_Clipboard := ""
-		A_Clipboard := channel
-		if !ClipWait(2)
-			return false
-		Send("^v")
-		Sleep(800)
-		Send("{Enter}")
-		Sleep(800)
-	} else {
-		Sleep(250)
-	}
+        Send("{Enter}")
+        Sleep(700)
+        if !running
+            return false
+    }
 
-	if !running
-		return false
+    SendText(command)
+    Sleep(400)
+    Send("{Enter}")
+    Sleep(500)
 
-	A_Clipboard := ""
-	A_Clipboard := text
-	if !ClipWait(2)
-		return false
-	Send("^v")
-	Sleep(350)
-	Send("{Enter}")
+    return true
 }
 
 Wait(ms) {
@@ -7113,10 +7131,17 @@ SetAppThemeMode(isDark := true) {
 }
 
 ^+l:: {
-    global WERSJA
-    ib := InputBox("Wpisz treść zmiany dla wersji v" WERSJA ":", "PushChangelog (v" WERSJA ")", "w420 h130")
+    global WERSJA, launcher
+    nextVer := BumpPatchVersion(WERSJA)
+
+    ib := InputBox("Wpisz treść zmiany (wersja zostanie podbita: v" WERSJA " → v" nextVer "):", "PushChangelog (v" nextVer ")", "w440 h130")
     if (ib.Result = "OK" && Trim(ib.Value) != "") {
-        if PushChangelog(ib.Value, WERSJA) {
+        if PushChangelog(ib.Value, nextVer) {
+            if UpdateScriptVersionLine(nextVer) {
+                WERSJA := nextVer
+                if IsObject(launcher) && launcher.Has("versionWatermark")
+                    launcher["versionWatermark"].Text := "v" WERSJA
+            }
             ToolTip("Dopisano zmianę do changelog.json (v" WERSJA ")")
             SetTimer(() => ToolTip(), -2000)
         }
