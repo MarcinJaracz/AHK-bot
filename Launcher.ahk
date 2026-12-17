@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.3.1"
+WERSJA := "1.3.2"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -5722,7 +5722,7 @@ RunExpeditionsMacro() {
         sendCount++
 
         if sendCount < commands.Length {
-            if !Wait(10000)
+            if !Wait(11000)
                 break
         }
     }
