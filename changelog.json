@@ -3,6 +3,7 @@
     "version": "1.3.2",
     "date": "17.12.2026",
     "changes": [
+      "wydłużono przerwę miedzy poleceniami dla słabszych komputerów",
       "wydłużenie odstępu między wysyłanymi komendami do 11 sekund na kanale z wyprawami."
     ]
   },

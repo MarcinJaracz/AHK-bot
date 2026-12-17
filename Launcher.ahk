@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.3.2"
+WERSJA := "1.3.3"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -7059,33 +7059,32 @@ SendToChannel(channel, text, switchChannel := true) {
         return false
 
     if switchChannel {
-        Sleep(150)
-        Send("^k")
-        Sleep(350)
+		Sleep(250)
+		Send("^k")
+		Sleep(600)
 
-        A_Clipboard := ""
-        A_Clipboard := channel
-        if !ClipWait(1)
-            return false
-        Send("^v")
-        Sleep(550)
-        Send("{Enter}")
-        Sleep(400)
-    } else {
-        Sleep(150)
-    }
+		A_Clipboard := ""
+		A_Clipboard := channel
+		if !ClipWait(2)
+			return false
+		Send("^v")
+		Sleep(800)
+		Send("{Enter}")
+		Sleep(800)
+	} else {
+		Sleep(250)
+	}
 
-    if !running
-        return false
+	if !running
+		return false
 
-    A_Clipboard := ""
-    A_Clipboard := text
-    if !ClipWait(1)
-        return false
-    Send("^v")
-    Sleep(200)
-    Send("{Enter}")
-    return true
+	A_Clipboard := ""
+	A_Clipboard := text
+	if !ClipWait(2)
+		return false
+	Send("^v")
+	Sleep(350)
+	Send("{Enter}")
 }
 
 Wait(ms) {
