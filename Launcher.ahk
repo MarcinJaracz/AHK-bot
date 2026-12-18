@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.3.4"
+WERSJA := "1.3.5"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -5731,8 +5731,7 @@ RunExpeditionsMacro() {
         if !running
             break
 
-        needSwitch := (sendCount = 0)
-        if !SendToChannel("przygody", command, needSwitch)
+        if !SendToChannel("przygody", command, true)
             break
 
         ; Zapisz WID karty do 5-minutowego cache'u po poprawnym wysłaniu komendy
