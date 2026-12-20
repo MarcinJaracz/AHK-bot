@@ -11,7 +11,7 @@ Zestaw narzędzi automatyzujących i interfejsów GUI napisany w **AutoHotkey v2
 ## Instalacja
 
 1. Zainstaluj **AutoHotkey v2.0**. [link do pobierania](https://www.autohotkey.com/v2/)
-2. Przejdź do sekcji **[Releases](https://github.com/MarcinJaracz/AHK-bot/releases/tag/release.1.2.0)** w tym repozytorium i pobierz wydanie **launcher.1.2.0.zip** (lub pobierz bezpośrednio plik `Launcher.ahk` z gałęzi głównej).
+2. Przejdź do sekcji **[Releases](https://github.com/MarcinJaracz/AHK-bot/releases/tag/release1.3.0)** w tym repozytorium i pobierz wydanie **Launcher.1.3.0.zip**.
 3. Uruchom `Launcher.exe` i wskaż swój profil na `alter.sanakan.pl` (lub samo ID).
 ![powitanie](/screenshots/powitanie.png)
 

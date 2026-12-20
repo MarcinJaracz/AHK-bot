@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.3.6"
+WERSJA := "1.3.7"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -3135,6 +3135,32 @@ EnsureCircularAvatarCache(avatarUrl, colorHex, sizePx := 56, borderPx := 3, avat
     return (FileExist(outPath) && FileGetSize(outPath) > 0) ? outPath : ""
 }
 
+EnsureTagEmojiPng(tagKey, emojiChar, sizePx := 18) {
+    assetsDir := EnsureTempAssetsDir()
+    outPath := assetsDir "\tag_color_" tagKey ".png"
+    if FileExist(outPath) && (FileGetSize(outPath) > 0)
+        return outPath
+
+    ; Mapowanie kluczy tagów na kolorowe ikony Twemoji PNG (72x72, przezroczyste tło)
+    static iconUrls := Map(
+        "fav",    "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f497.png", ; 💗
+        "trade",  "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f503.png", ; 🔃
+        "trash",  "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f5d1.png", ; 🗑️
+        "locked", "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/26d4.png"   ; ⛔
+    )
+
+    if !iconUrls.Has(tagKey)
+        return ""
+
+    try {
+        Download(iconUrls[tagKey], outPath)
+    } catch {
+        return ""
+    }
+
+    return (FileExist(outPath) && FileGetSize(outPath) > 0) ? outPath : ""
+}
+
 ApplyLauncherHeaderAndStatsToUi() {
     global launcher, profileUsername, profileAvatarUrl, profileColorHex, profileAvatarCachedPath, profileStats, defaultAvatarBorderHex
 
@@ -4200,13 +4226,16 @@ InitExpeditionsGui() {
         bgHex := Mod(idx, 2) = 1 ? theme.tblRowOdd : theme.tblRowEven
 
         bgCtrl := MarkCustomThemed(wypGui.Add("Text", "x" tblX " y" ry " w" wypTableW " h" rowH " Background" bgHex, ""))
-
+		; Zamiast cTags (Text), tworzymy 4 małe kontrolki Picture na kolorowe ikony PNG
+        tagPics := []
+        Loop 4 {
+            picCtrl := wypGui.Add("Picture", "x" (tblX + 80) " y" (ry + 5) " w18 h18 BackgroundTrans Hidden", "")
+            tagPics.Push(picCtrl)
+        }
         wypGui.SetFont("s9 Norm", "Segoe UI")
         cWid  := MarkCustomThemed(wypGui.Add("Text", "x" (tblX + 8)   " y" (ry + 6) " w68  h18 c" theme.tblEmptyText " BackgroundTrans", "—"))
         wypGui.SetFont("s9 Bold", "Segoe UI")
         cName := MarkCustomThemed(wypGui.Add("Text", "x" (tblX + 80)  " y" (ry + 6) " w155 h18 c" theme.linkText " BackgroundTrans +0x4000", ""))
-        wypGui.SetFont("s9 Norm", "Segoe UI Emoji")
-        cTags := MarkCustomThemed(wypGui.Add("Text", "x" (tblX + 80)  " y" (ry + 5) " w65  h19 BackgroundTrans", ""))
         wypGui.SetFont("s9 Norm", "Segoe UI")
         cType := MarkCustomThemed(wypGui.Add("Text", "x" (tblX + 240) " y" (ry + 6) " w105 h18 c" theme.mutedText " BackgroundTrans +0x4000", ""))
         cDur  := MarkCustomThemed(wypGui.Add("Text", "x" (tblX + 350) " y" (ry + 6) " w75  h18 c" theme.mutedText " BackgroundTrans", ""))
@@ -4227,7 +4256,7 @@ InitExpeditionsGui() {
             defaultBg: bgHex,
             wid: cWid,
             name: cName,
-            tags: cTags,
+			tagPics: tagPics,
             type: cType,
             dur: cDur,
             rem: cRem,
@@ -5276,7 +5305,15 @@ RenderExpeditionsTable(allRows) {
         return
 
     theme := GetTheme()
-
+	
+	static tagIconPaths := Map()
+    if (tagIconPaths.Count = 0) {
+        tagIconPaths["fav"]    := EnsureTagEmojiPng("fav", "💗", 18)
+        tagIconPaths["trade"]  := EnsureTagEmojiPng("trade", "🔃", 18)
+        tagIconPaths["trash"]  := EnsureTagEmojiPng("trash", "🗑️", 18)
+        tagIconPaths["locked"] := EnsureTagEmojiPng("locked", "⛔", 18)
+    }
+	
     Loop wypRows.Length {
         idx := A_Index
         row := wypRows[idx]
@@ -5290,7 +5327,6 @@ RenderExpeditionsTable(allRows) {
 
             row.wid.Text := item.wid
             row.name.Text := item.name
-			row.tags.Text := item.tagsText
             row.type.Text := item.type
             row.dur.Text := item.durText
             row.rem.Text := item.remText
@@ -5301,26 +5337,45 @@ RenderExpeditionsTable(allRows) {
             row.name.SetFont("s9 Bold Underline", "Segoe UI")
 			
 			; Dynamiczne pozycjonowanie emoji tuż obok nazwy postaci
-            if (item.tagsText != "") {
+            row.name.GetPos(&nX, &nY)
+            tKeys := item.tagKeys
+            if (IsObject(tKeys) && tKeys.Length > 0) {
                 nameSz := MeasureControlTextSize(row.name, item.name)
-                row.name.GetPos(&nX, &nY)
-                maxNameW := Max(20, 155 - 48) ; zostawia miejsce na max 2-3 ikonki
-                actualNameW := Min(nameSz.w + 4, 155)
-                tagX := nX + Min(nameSz.w + 5, 118)
-                row.name.Move(nX, nY, Min(actualNameW, 118))
-                row.tags.Move(tagX, nY - 1, 46, 19)
-                row.tags.Visible := true
+                iconSize := 18
+                iconGap := 2
+                totalIconsW := tKeys.Length * iconSize + Max(0, tKeys.Length - 1) * iconGap
+                maxNameW := Max(20, 155 - totalIconsW - 6)
+                actualNameW := Min(nameSz.w + 4, maxNameW)
+
+                row.name.Move(nX, nY, actualNameW)
+                curIconX := nX + actualNameW + 4
+
+                for picIdx, picCtrl in row.tagPics {
+                    if (picIdx <= tKeys.Length) {
+                        k := tKeys[picIdx]
+                        imgPath := tagIconPaths.Has(k) ? tagIconPaths[k] : ""
+                        if (imgPath != "" && FileExist(imgPath)) {
+                            picCtrl.Value := imgPath
+                            picCtrl.Move(curIconX, nY, iconSize, iconSize)
+                            picCtrl.Visible := true
+                            curIconX += iconSize + iconGap
+                        } else {
+                            picCtrl.Visible := false
+                        }
+                    } else {
+                        picCtrl.Visible := false
+                    }
+                }
             } else {
-                row.name.GetPos(&nX, &nY)
                 row.name.Move(nX, nY, 155)
-                row.tags.Visible := false
+                for _, picCtrl in row.tagPics
+                    picCtrl.Visible := false
             }
 			
             if item.isReady {
                 row.bg.Opt("Background" theme.tblReadyBg)
                 row.wid.Opt("c" theme.tblReadyText)
                 row.name.Opt("c" theme.tblReadyName)
-				row.tags.Opt("c" theme.tblReadyText)
                 row.type.Opt("c" theme.tblReadyText)
                 row.dur.Opt("c" theme.tblReadyText)
                 row.rem.Opt("c" theme.tblReadyText)
@@ -5329,7 +5384,6 @@ RenderExpeditionsTable(allRows) {
                 row.bg.Opt("Background" row.defaultBg)
                 row.wid.Opt("c" theme.text)
                 row.name.Opt("c" theme.linkText)
-				row.tags.Opt("c" theme.text)
                 row.type.Opt("c" theme.mutedText)
                 row.dur.Opt("c" theme.mutedText)
                 row.rem.Opt("c" theme.text)
@@ -5341,10 +5395,12 @@ RenderExpeditionsTable(allRows) {
             row.charUrl := ""
             row.wid.SetFont("s9 Norm", "Segoe UI")
             row.name.SetFont("s9 Bold", "Segoe UI")
-
+			
+			for _, picCtrl in row.tagPics
+                picCtrl.Visible := false
+				
             row.wid.Text := "—"
             row.name.Text := ""
-			row.tags.Text := ""
             row.type.Text := ""
             row.dur.Text := ""
             row.rem.Text := ""
@@ -5358,7 +5414,6 @@ RenderExpeditionsTable(allRows) {
         row.bg.Redraw()
         row.wid.Redraw()
         row.name.Redraw()
-		row.tags.Redraw()
         row.type.Redraw()
         row.dur.Redraw()
         row.rem.Redraw()
@@ -5501,8 +5556,7 @@ ParseAllExpeditionsFromApi(jsonText) {
         charName := ExtractJsonStringValue(cardObj, "name")
         if (charName = "")
             charName := "Karta #" cardId
-		tagsText := ExtractCardTagsEmoji(cardObj)
-		
+		tagKeys := ExtractCardTagKeys(cardObj)
         rawExpType := ExtractJsonStringValue(itemObj, "type")
 		
         if (rawExpType = "")
@@ -5531,7 +5585,7 @@ ParseAllExpeditionsFromApi(jsonText) {
             charUrl: charUrl,
             wid: cardId,
             name: charName,
-			tagsText: tagsText,
+			tagKeys: tagKeys,
             type: FormatExpeditionType(rawExpType),
             durText: FormatDurationMinutes(maxMinutes),
             remText: remLabel,
@@ -5571,27 +5625,35 @@ ParseAllExpeditionsFromApi(jsonText) {
     }
 }
 
-ExtractCardTagsEmoji(cardObj) {
-    tagsOut := ""
-    
-    ; Sprawdzenie flagi Zablokowana (isTradable: false lub locked: true - zależnie od API)
+ExtractCardTagKeys(cardObj) {
+    keys := []
+    seen := Map()
+
+    addKey(k) {
+        if !seen.Has(k) {
+            seen[k] := true
+            keys.Push(k)
+        }
+    }
+
+    ; Zablokowana
     if RegExMatch(cardObj, 'i)"isTradable"\s*:\s*false') || RegExMatch(cardObj, 'i)"isLocked"\s*:\s*true') || RegExMatch(cardObj, 'i)"locked"\s*:\s*true')
-        tagsOut .= "⛔"
+        addKey("locked")
 
     tagsArr := ExtractJsonArrayByKey(cardObj, "tags")
     if (tagsArr != "") {
         tagsLower := StrLower(tagsArr)
         if InStr(tagsLower, "ulubione") || InStr(tagsLower, "favorite")
-            tagsOut .= "💗"
+            addKey("fav")
         if InStr(tagsLower, "wymiana") || InStr(tagsLower, "trade")
-            tagsOut .= "🔃"
+            addKey("trade")
         if InStr(tagsLower, "kosz") || InStr(tagsLower, "trash")
-            tagsOut .= "🗑️"
-        if InStr(tagsLower, "zablokowana") && !InStr(tagsOut, "⛔")
-            tagsOut .= "⛔"
+            addKey("trash")
+        if InStr(tagsLower, "zablokowana")
+            addKey("locked")
     }
 
-    return tagsOut
+    return keys
 }
 
 AnalyzeExpeditionTiming(isoStartTime, maxMinutes) {
