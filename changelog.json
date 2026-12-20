@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.3.6",
+    "date": "20.12.2026",
+    "changes": [
+      "Dodano ikonki [wymiana, ulubione, kosz, zablokowana] do okna wypraw."
+    ]
+  },
+  {
     "version": "1.3.5",
     "date": "18.12.2026",
     "changes": [
