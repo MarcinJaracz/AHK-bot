@@ -5,7 +5,7 @@ WERSJA := "1.3.9"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
-; SYSTEM MOTYWÓW (17 MOTYWÓW KOLORYSTYCZNYCH + OBSŁUGA WIN32 / DWM)
+; SYSTEM MOTYWÓW (27 MOTYWÓW KOLORYSTYCZNYCH + OBSŁUGA WIN32 / DWM)
 ; =====================================================================
 
 global customThemedControls := Map()
