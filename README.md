@@ -13,6 +13,7 @@ Zestaw narzędzi automatyzujących i interfejsów GUI napisany w **AutoHotkey v2
 1. Zainstaluj **AutoHotkey v2.0**. [link do pobierania](https://www.autohotkey.com/v2/)
 2. Przejdź do sekcji **[Releases](https://github.com/MarcinJaracz/AHK-bot/releases/tag/release1.3.0)** w tym repozytorium i pobierz wydanie **Launcher.1.3.0.zip**.
 3. Uruchom `Launcher.exe` i wskaż swój profil na `alter.sanakan.pl` (lub samo ID).
+
 ![powitanie](/screenshots/powitanie.png)
 
 ---
@@ -44,10 +45,13 @@ Zestaw narzędzi automatyzujących i interfejsów GUI napisany w **AutoHotkey v2
 
 ### 4. Kalkulator figurki (kreator 3-etapowy)
 * **Krok 1 (Ekwipunek)** — wklejenie wiadomości z ekwipunkiem części figurek, szkieletów i części uniwersalnych.
+
 ![kalkulator1](/screenshots/kalkulator1.png)
 * **Krok 2 (Wybór figurki i elementów)** — wybór jakości docelowej (od `α` do `Ω` wraz z wymaganiami `PK` na część) oraz oznaczenie elementów już założonych (pomijanych przy kalkulacji).
+
 ![kalkulator2](/screenshots/kalkulator2.png)
 * **Krok 3 (Raport i komendy)** — symulacja zużycia zasobów z optymalizacją `PK`, automatyczna korekta ID przedmiotów po wyzerowaniu zapasów, kolorowy raport oraz kopiowanie lub wysyłanie gotowej listy komend na Discorda.
+
 ![kalkulator3](/screenshots/kalkulator3.png)
 
 ### 5. Wyprawy
