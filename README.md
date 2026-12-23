@@ -58,7 +58,7 @@ Zestaw narzędzi automatyzujących i interfejsów GUI napisany w **AutoHotkey v2
 
 ### 6. System motywów i personalizacja
 ![motywy](/screenshots/motywy.png)
-* **17 wbudowanych motywów kolorystycznych** (m.in. *Light*, *Solarized Light*, *One Light*, *Dark*, *Discord Dark*, *Midnight Blue*, *Sanakan Dark*, *Dracula*, *Nord*, *Catppuccin Mocha*, *Gruvbox Dark*, *Tokyo Night*, *One Dark Pro*, *Monokai Pro*, *Rosé Pine*, *Kanagawa*, *Everforest Dark*) z podglądem na żywo i obsługą ciemnego paska tytułu (DWM) oraz niestandardowego rysowania kontrolek.
+* **27 wbudowanych motywów kolorystycznych** (m.in. *Light*, *Solarized Light*, *One Light*, *Dark*, *Discord Dark*, *Midnight Blue*, *Sanakan Dark*, *Dracula*, *Nord*, *Catppuccin Mocha*, *Gruvbox Dark*, *Tokyo Night*, *One Dark Pro*, *Monokai Pro*, *Rosé Pine*, *Kanagawa*, *Everforest Dark*) z podglądem na żywo i obsługą ciemnego paska tytułu (DWM) oraz niestandardowego rysowania kontrolek.
 * Konfigurowalne **ID przedmiotów** oraz **link/ID profilu** zapisywane lokalnie w `%AppData%\SanakanBot\config.ini`.
 
 ---
