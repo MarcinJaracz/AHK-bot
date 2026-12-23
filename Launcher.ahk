@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.3.7"
+WERSJA := "1.3.8"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -1356,8 +1356,9 @@ CheckAndSendDailyReport() {
     expPulled    := ReadIniInt("DailyStats", "Exp_Pulled", 0)
     figCalc      := ReadIniInt("DailyStats", "Fig_Calc", 0)
     figBuilt     := ReadIniInt("DailyStats", "Fig_Built", 0)
+    favClicks    := ReadIniInt("DailyStats", "Fav_Clicks", 0)
 
-    totalActivity := sssCount + restartCount + expPulled + figCalc + figBuilt
+    totalActivity := sssCount + restartCount + expPulled + figCalc + figBuilt + favClicks
 
     ; Użytkownik nie korzystał z programu — po cichu przesuwamy datę bez wysyłania spamu
     if (totalActivity = 0) {
@@ -1372,6 +1373,8 @@ CheckAndSendDailyReport() {
         lines .= "• Ulepszył do SSS: **" sssCount "** kart`n"
     if (restartCount > 0)
         lines .= "• Wykonał restartów kart: **" restartCount "**`n"
+    if (favClicks > 0)
+        lines .= "• Kliknął ulubionych przycisków: **" favClicks "**`n"
     if (expPulled > 0)
         lines .= "• Odebrał z wyprawy: **" expPulled "** kart`n"
     if (figCalc > 0)
@@ -1386,6 +1389,7 @@ CheckAndSendDailyReport() {
         WriteIniInt("DailyStats", "Exp_Pulled", 0)
         WriteIniInt("DailyStats", "Fig_Calc", 0)
         WriteIniInt("DailyStats", "Fig_Built", 0)
+        WriteIniInt("DailyStats", "Fav_Clicks", 0)
     }
 }
 
@@ -3558,12 +3562,16 @@ OnFavoriteSlotClick(slotIndex, *) {
     ToolTip("Wysyłanie #" chToSend ": " cmdToSend)
     SetTimer(() => ToolTip(), -1500)
 
+    sentOk := false
     try {
-        SendToChannel(chToSend, cmdToSend)
+        sentOk := SendToChannel(chToSend, cmdToSend)
     } finally {
         running := false
         SetFavoriteControlsState(true)
     }
+
+    if sentOk
+        TrackDailyStat("Fav_Clicks", 1)
 }
 
 SetFavoriteControlsState(enabled) {
@@ -6121,6 +6129,8 @@ RunSSSMacro() {
     SetSSSControlsState(true)
 
     if wasRunning {
+        TrackDailyStat("SSS_Count", 1)
+
         message := Format("Karta {1} została ulepszona do rangi SSS.", completedWid)
         if completedOffer
             message .= "`n + Karta została ofiarowana."
