@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.3.9"
+WERSJA := "1.4.0"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -2117,6 +2117,36 @@ global ModuleGuides := Map(
                 ]
             }
         ]
+    },
+	"TAGOWANIE", {
+        title: "Tagowanie kart — Poradnik",
+        sections: [
+            {
+                heading: "Do czego służy ten moduł?",
+                lines: [
+                    "Pozwala masowo dodawać oraz usuwać wiele tagów jednocześnie dla podanej listy kart. Program generuje zbiorcze komendy s.tag <tag> WIDs oraz s.tag remove <tag> WIDs i wysyła je naprzemiennie na kanały #komendy-1 i #komendy-2 co 10 sekund."
+                ]
+            },
+            {
+                heading: "Jak używać krok po kroku",
+                lines: [
+                    "1. Wklej listę numerów WID do pola tekstowego.",
+                    "2. Wybierz tag z listy rozwijanej (pobieranej z API Twojego profilu — przycisk ↻ odświeża listę).",
+                    "3. Kliknij '+ Dodaj', aby dodać tag do zielonej listy tagów przypisywanych (s.tag).",
+                    "4. Kliknij '- Usuń', aby dodać tag do czerwonej listy tagów usuwanych (s.tag remove).",
+                    "5. Aby zdjąć tag z listy przed startem, kliknij ✕ na odpowiednim kafelku.",
+                    "6. Kliknij 'Uruchom (F8)', aby rozpocząć. Zatrzymanie w dowolnym momencie: 'Zatrzymaj (F9)'."
+                ]
+            },
+            {
+                heading: "Ważne informacje",
+                lines: [
+                    "• Program automatycznie usuwa duplikaty numerów WID.",
+                    "• Jeśli lista kart dla jednego tagu przekroczy limit znaków wiadomości na Discordzie, zostanie automatycznie podzielona na kilka komend.",
+                    "• W pierwszej kolejności wysyłane są wszystkie komendy dodawania tagów, a następnie komendy ich usuwania."
+                ]
+            }
+        ]
     }
 )
 
@@ -2557,8 +2587,8 @@ global FigureParts := [
 ; =====================================================================
 
 GetActiveParentGui() {
-    global launcherGui, sssGui, resGui, figGui, wypGui
-    for g in [launcherGui, sssGui, resGui, figGui, wypGui] {
+    global launcherGui, sssGui, resGui, figGui, wypGui, tagGui
+	for g in [launcherGui, sssGui, resGui, figGui, wypGui, tagGui] {
         if IsObject(g) && WinExist("ahk_id " g.Hwnd) && DllCall("IsWindowVisible", "Ptr", g.Hwnd)
             return g
     }
@@ -3047,12 +3077,12 @@ HexToBgrColor(hexStr) {
 ; =====================================================================
 
 RefreshAllWindowsTheme() {
-    global launcherGui, sssGui, resGui, figGui, wypGui, launcher, wyp, wypRows, fig, RawInventoryText
-
+	global launcherGui, sssGui, resGui, figGui, wypGui, tagGui, launcher, wyp, wypRows, fig, RawInventoryText
+	
     theme := GetTheme()
 	SetAppThemeMode(theme.isDark)
 
-    for guiObj in [launcherGui, sssGui, resGui, figGui, wypGui] {
+    for guiObj in [launcherGui, sssGui, resGui, figGui, wypGui, tagGui] {
         if IsObject(guiObj)
             ApplyThemeToGui(guiObj, theme)
     }
@@ -4234,11 +4264,21 @@ InitLauncherGui() {
         "Wyprawy"
     )
     btnOpenWyprawy.OnEvent("Click", (*) => SwitchWindow("WYPRAWY"))
-
+	
+	tagBorderImg := CreateGradientBorderImage(btnW, btnH, borderPx, "tag_border")
+    tagFramePic := launcherGui.Add("Picture", "x" btnCenterX " y+10 w" btnW " h" btnH, tagBorderImg)
+    tagFramePic.GetPos(&tagX, &tagY, , &tagH)
+    btnOpenTagowanie := launcherGui.Add(
+        "Button",
+        "x" (tagX + borderPx) " y" (tagY + borderPx) " w" (btnW - borderPx * 2) " h" (btnH - borderPx * 2),
+        "Tagowanie kart"
+    )
+    btnOpenTagowanie.OnEvent("Click", (*) => SwitchWindow("TAGOWANIE"))
+	
     expandBtnW := 34
     expandBtnH := 24
     expandBtnX := 18 + panelW - expandBtnW
-    expandBtnY := wypY + wypH + 10
+    expandBtnY := tagY + tagH + 10
 
     launcherGui.SetFont("s8 Norm", "Segoe UI")
     launcher["versionWatermark"] := MarkCustomThemed(launcherGui.Add(
@@ -4596,10 +4636,110 @@ InitExpeditionsGui() {
     wypGui.OnEvent("Close", (*) => ExitApp())
 }
 
+; --- 6. OKNO: TAGOWANIE KART ---
+global tagGui := Gui(, "Tagowanie kart")
+tagGui.SetFont("s10", "Segoe UI")
+
+global tagUi := Map()
+global selectedTagsList := []         ; tagi do dodania (s.tag <tag> WIDs)
+global selectedRemoveTagsList := []   ; tagi do usunięcia (s.tag remove <tag> WIDs)
+global tagChipControls := []          ; pool kafelków "+"
+global tagRemoveChipControls := []    ; pool kafelków "-"
+global tagMaxChips := 12
+
+AddModuleHeaderWithInfo(tagGui, "Tagowanie kart", "TAGOWANIE", 440, 18, 18)
+
+tagGui.Add("Text", "xm y+0 w440", "Wklej listę WIDów do otagowania")
+tagUi["widList"] := tagGui.Add("Edit", "xm y+6 w440 h140 +Multi +WantReturn +VScroll", "")
+SetEditPlaceholder(tagUi["widList"], "np. 2109691 2357574 1948201 2137")
+
+tagGui.Add("Text", "xm y+14", "Wybierz tag:")
+tagUi["tagSelect"] := tagGui.Add("DropDownList", "x+8 yp-3 w175 Choose1", [""])
+tagUi["addTagBtn"] := tagGui.Add("Button", "x+6 yp-1 w68 h26", "+ Dodaj")
+tagUi["remTagBtn"] := tagGui.Add("Button", "x+6 yp w68 h26", "- Usuń")
+tagUi["refreshTagsBtn"] := tagGui.Add("Button", "x+6 yp w30 h26", "↻")
+RegisterControlTooltip(tagUi["refreshTagsBtn"], "Odśwież listę tagów z profilu API")
+
+tagUi["addTagBtn"].OnEvent("Click", AddSelectedTagChip)
+tagUi["remTagBtn"].OnEvent("Click", AddSelectedRemoveTagChip)
+tagUi["refreshTagsBtn"].OnEvent("Click", (*) => RefreshSSSTagsFromProfile(true))
+
+; --- Sekcja 1: Tagi do DODANIA ---
+tagGui.Add("Text", "xm y+12 w440", "Tagi do dodania kartom (kliknij ✕ aby usunąć):")
+tagUi["chipsArea"] := MarkCustomThemed(tagGui.Add("Text", "xm y+6 w440 h70 Background" GetTheme().panelBg, ""))
+tagUi["chipsArea"].GetPos(&chipsAreaX, &chipsAreaY)
+tagGui.SetFont("s9 Italic", "Segoe UI")
+tagUi["chipsHint"] := MarkCustomThemed(tagGui.Add(
+    "Text",
+    "x" (chipsAreaX + 12) " y" chipsAreaY " w" (440 - 24) " h70 Center +0x200 BackgroundTrans c" GetTheme().mutedText,
+    "Tak, wszystkie karty zostaną otagowane wybranymi przez ciebie tagami"
+))
+tagGui.SetFont("s10 Norm", "Segoe UI")
+tagUi["chipsAreaX"] := chipsAreaX
+tagUi["chipsAreaY"] := chipsAreaY
+tagUi["chipsAreaW"] := 440
+
+Loop tagMaxChips {
+    idx := A_Index
+    chipBg := MarkCustomThemed(tagGui.Add("Text", "x" chipsAreaX " y" chipsAreaY " w10 h26 Background" GetTheme().tblReadyBg " Hidden", ""))
+    tagGui.SetFont("s9.5 Bold", "Segoe UI")
+    chipTxt := MarkCustomThemed(tagGui.Add("Text", "x" chipsAreaX " y" chipsAreaY " w10 h22 +0x200 BackgroundTrans c" GetTheme().tblReadyText " Hidden", ""))
+    tagGui.SetFont("s8.5 Bold", "Segoe UI")
+    chipDel := MarkCustomThemed(tagGui.Add("Text", "x" chipsAreaX " y" chipsAreaY " w18 h22 Center +0x200 BackgroundTrans c" GetTheme().mutedText " Hidden", "✕"))
+    chipDel.OnEvent("Click", RemoveTagChip.Bind(idx))
+    RegisterControlTooltip(chipDel, "Usuń ten tag z listy do dodania")
+
+    tagChipControls.Push({ bg: chipBg, txt: chipTxt, del: chipDel })
+}
+
+; --- Sekcja 2: Tagi do USUNIĘCIA ---
+tagGui.SetFont("s10 Norm", "Segoe UI")
+tagGui.Add("Text", "xm y" (chipsAreaY + 70 + 10) " w440", "Tagi do usunięcia z kart (kliknij ✕ aby usunąć):")
+tagUi["removeChipsArea"] := MarkCustomThemed(tagGui.Add("Text", "xm y+6 w440 h70 Background" GetTheme().panelBg, ""))
+tagUi["removeChipsArea"].GetPos(&remAreaX, &remAreaY)
+tagGui.SetFont("s9 Italic", "Segoe UI")
+tagUi["removeChipsHint"] := MarkCustomThemed(tagGui.Add(
+    "Text",
+    "x" (remAreaX + 12) " y" remAreaY " w" (440 - 24) " h70 Center +0x200 BackgroundTrans c" GetTheme().mutedText,
+    "Tak, ze wszystkich kart ściągniemy wybrane tagi"
+))
+tagGui.SetFont("s10 Norm", "Segoe UI")
+tagUi["removeChipsAreaX"] := remAreaX
+tagUi["removeChipsAreaY"] := remAreaY
+tagUi["removeChipsAreaW"] := 440
+
+Loop tagMaxChips {
+    idx := A_Index
+    rBg := MarkCustomThemed(tagGui.Add("Text", "x" remAreaX " y" remAreaY " w10 h26 Background4A2328 Hidden", ""))
+    tagGui.SetFont("s9.5 Bold", "Segoe UI")
+    rTxt := MarkCustomThemed(tagGui.Add("Text", "x" remAreaX " y" remAreaY " w10 h22 +0x200 BackgroundTrans cFF6B6B Hidden", ""))
+    tagGui.SetFont("s8.5 Bold", "Segoe UI")
+    rDel := MarkCustomThemed(tagGui.Add("Text", "x" remAreaX " y" remAreaY " w18 h22 Center +0x200 BackgroundTrans c" GetTheme().mutedText " Hidden", "✕"))
+    rDel.OnEvent("Click", RemoveRemoveTagChip.Bind(idx))
+    RegisterControlTooltip(rDel, "Usuń ten tag z listy do usunięcia")
+
+    tagRemoveChipControls.Push({ bg: rBg, txt: rTxt, del: rDel })
+}
+
+tagUi["statusText"] := MarkCustomThemed(tagGui.Add("Text", "xm y" (remAreaY + 70 + 12) " w440 c" GetTheme().mutedText, "Gotowy. Kanały: #komendy-1 ↔ #komendy-2"))
+
+tagUi["startBtn"] := tagGui.Add("Button", "xm y+12 w215 h32 Default", "Uruchom (F8)")
+tagUi["stopBtn"] := tagGui.Add("Button", "x+10 yp w215 h32 Disabled", "Zatrzymaj (F9)")
+tagUi["backBtn"] := tagGui.Add("Button", "xm y+10 w440 h28", "← Powrót do menu głównego")
+
+AttachThemedMenuBar(tagGui)
+ApplyThemeToGui(tagGui)
+tagUi["startBtn"].OnEvent("Click", StartTaggingMacro)
+tagUi["stopBtn"].OnEvent("Click", StopCurrentMacro)
+tagUi["backBtn"].OnEvent("Click", (*) => SwitchWindow("LAUNCHER"))
+tagGui.OnEvent("Close", (*) => ExitApp())
+; ---
+
 ApplyWindowIcon(sssGui, iconPath)
 ApplyWindowIcon(resGui, iconPath)
 ApplyWindowIcon(figGui, iconPath)
 ApplyWindowIcon(wypGui, iconPath)
+ApplyWindowIcon(tagGui, iconPath)
 
 SprawdzAktualizacje()
 
@@ -4822,6 +4962,13 @@ SwitchWindow(target) {
             wypGui.Show("AutoSize " posOpt)
             SyncThemedMenuBar(wypGui)
             wyp["checkBtn"].Focus()
+		case "TAGOWANIE":
+            AttachThemedMenuBar(tagGui)
+            RefreshSSSTagsFromProfile(false)
+            tagGui.Show("AutoSize " posOpt)
+            SyncThemedMenuBar(tagGui)
+            RenderTagChips()
+            tagUi["startBtn"].Focus()
     }
 }
 
@@ -4830,7 +4977,7 @@ SwitchWindow(target) {
 ; =====================================================================
 
 BackToMenu(*) {
-    global running, launcherGui, sssGui, resGui, figGui, wypGui, activeMode
+    global running, launcherGui, sssGui, resGui, figGui, wypGui, activeMode, tagGui
 
     if running {
         msgResult := MsgBox(
@@ -4846,6 +4993,7 @@ BackToMenu(*) {
         SetFigSendControlsState(true)
         SetWypControlsState(true)
         SetFavoriteControlsState(true)
+		SetTagControlsState(true)
     }
 
     ClearHoverTooltip()
@@ -4853,6 +5001,7 @@ BackToMenu(*) {
     sssGui.Hide()
     figGui.Hide()
     wypGui.Hide()
+	tagGui.Hide()
     activeMode := "LAUNCHER"
     ShowLauncherWindow("Center")
 }
@@ -5364,6 +5513,8 @@ F8:: {
         StartFigureCommandsMacro()
     else if (activeMode = "WYPRAWY")
         StartExpeditionsMacro()
+	else if (activeMode = "TAGOWANIE")
+        StartTaggingMacro()
 }
 
 F9::StopCurrentMacro()
@@ -5449,7 +5600,7 @@ AreStringArraysEqual(arrA, arrB) {
 }
 
 ApplyTagChoicesToDropdown(tagNames) {
-    global sss, sssLastRenderedTagChoices
+    global sss, sssLastRenderedTagChoices, tagUi
     if !IsObject(sss) || !sss.Has("tagSelect")
         return
 
@@ -5464,7 +5615,15 @@ ApplyTagChoicesToDropdown(tagNames) {
         sss["tagSelect"].Add(choices)
         sssLastRenderedTagChoices := choices
     }
-
+	 
+    if IsObject(tagUi) && tagUi.Has("tagSelect") {
+        curTagVal := Trim(tagUi["tagSelect"].Text)
+        tagUi["tagSelect"].Delete()
+        tagUi["tagSelect"].Add(choices)
+        idx2 := (curTagVal != "") ? FindChoiceIndex(choices, curTagVal) : 1
+        tagUi["tagSelect"].Value := (idx2 > 0) ? idx2 : 1
+    }
+	
     if (currentVal != "") {
         idx := FindChoiceIndex(choices, currentVal)
         sss["tagSelect"].Value := (idx > 0) ? idx : 1
@@ -5490,9 +5649,9 @@ ToggleBgExpWatchAction(*) {
 }
 
 IsAppMinimizedOrHidden() {
-    global launcherGui, sssGui, resGui, figGui, wypGui
-
-    for guiObj in [launcherGui, sssGui, resGui, figGui, wypGui] {
+    global launcherGui, sssGui, resGui, figGui, wypGui, tagGui
+	
+	for guiObj in [launcherGui, sssGui, resGui, figGui, wypGui, tagGui] {
         if IsObject(guiObj) && WinExist("ahk_id " guiObj.Hwnd) {
             if DllCall("IsWindowVisible", "Ptr", guiObj.Hwnd) {
                 minMax := WinGetMinMax("ahk_id " guiObj.Hwnd)
@@ -7351,6 +7510,305 @@ FillPartFromVInv(vInv, partName, mode, targetQual, reqPK, currentPK, equipSlot, 
     return currentPK
 }
 
+; =====================================
+; LOGIKA 5: MASOWE TAGOWANIE I ODTAGOWYWANIE KART
+; =====================================
+
+AddSelectedTagChip(*) {
+    global tagUi, selectedTagsList, tagMaxChips
+
+    tagName := Trim(tagUi["tagSelect"].Text)
+    if (tagName = "") {
+        ToolTip("Wybierz najpierw tag z listy rozwijanej!")
+        SetTimer(() => ToolTip(), -1500)
+        return
+    }
+
+    for _, existing in selectedTagsList {
+        if (StrLower(existing) = StrLower(tagName)) {
+            ToolTip("Ten tag jest już na liście do dodania.")
+            SetTimer(() => ToolTip(), -1200)
+            return
+        }
+    }
+
+    if (selectedTagsList.Length >= tagMaxChips) {
+        MsgBox("Osiągnięto limit " tagMaxChips " tagów do dodania.", "Limit tagów", "Icon!")
+        return
+    }
+
+    selectedTagsList.Push(tagName)
+    RenderTagChips()
+}
+
+AddSelectedRemoveTagChip(*) {
+    global tagUi, selectedRemoveTagsList, tagMaxChips
+
+    tagName := Trim(tagUi["tagSelect"].Text)
+    if (tagName = "") {
+        ToolTip("Wybierz najpierw tag z listy rozwijanej!")
+        SetTimer(() => ToolTip(), -1500)
+        return
+    }
+
+    for _, existing in selectedRemoveTagsList {
+        if (StrLower(existing) = StrLower(tagName)) {
+            ToolTip("Ten tag jest już na liście do usunięcia.")
+            SetTimer(() => ToolTip(), -1200)
+            return
+        }
+    }
+
+    if (selectedRemoveTagsList.Length >= tagMaxChips) {
+        MsgBox("Osiągnięto limit " tagMaxChips " tagów do usunięcia.", "Limit tagów", "Icon!")
+        return
+    }
+
+    selectedRemoveTagsList.Push(tagName)
+    RenderTagChips()
+}
+
+RemoveTagChip(chipIdx, *) {
+    global selectedTagsList, running
+    if running
+        return
+    if (chipIdx >= 1 && chipIdx <= selectedTagsList.Length) {
+        selectedTagsList.RemoveAt(chipIdx)
+        RenderTagChips()
+    }
+}
+
+RemoveRemoveTagChip(chipIdx, *) {
+    global selectedRemoveTagsList, running
+    if running
+        return
+    if (chipIdx >= 1 && chipIdx <= selectedRemoveTagsList.Length) {
+        selectedRemoveTagsList.RemoveAt(chipIdx)
+        RenderTagChips()
+    }
+}
+
+RenderTagChips() {
+    global tagUi, selectedTagsList, selectedRemoveTagsList
+    global tagChipControls, tagRemoveChipControls, tagGui
+
+    theme := GetTheme()
+    menuOff := GetGuiMenuBarOffset(tagGui)
+
+    ; --- Renderowanie kafelków DODAWANIA (+) ---
+    RenderSingleChipPool(
+        tagUi["chipsArea"],
+        tagUi["chipsAreaX"],
+        tagUi["chipsAreaY"] + menuOff,
+        tagUi["chipsAreaW"],
+        selectedTagsList,
+        tagChipControls,
+        "+ ",
+        theme.tblReadyBg,
+        theme.tblReadyText
+    )
+
+    if tagUi.Has("chipsHint") {
+        tagUi["chipsHint"].SetFont("c" theme.mutedText)
+        tagUi["chipsHint"].Visible := (selectedTagsList.Length = 0)
+        tagUi["chipsHint"].Redraw()
+    }
+
+    ; --- Renderowanie kafelków USUWANIA (-) ---
+    remBgHex  := theme.isDark ? "4A2328" : "FDE2E1"
+    remTxtHex := theme.isDark ? "FF6B6B" : "C62828"
+
+    RenderSingleChipPool(
+        tagUi["removeChipsArea"],
+        tagUi["removeChipsAreaX"],
+        tagUi["removeChipsAreaY"] + menuOff,
+        tagUi["removeChipsAreaW"],
+        selectedRemoveTagsList,
+        tagRemoveChipControls,
+        "- ",
+        remBgHex,
+        remTxtHex
+    )
+
+    if tagUi.Has("removeChipsHint") {
+        tagUi["removeChipsHint"].SetFont("c" theme.mutedText)
+        tagUi["removeChipsHint"].Visible := (selectedRemoveTagsList.Length = 0)
+        tagUi["removeChipsHint"].Redraw()
+    }
+}
+
+RenderSingleChipPool(areaCtrl, areaX, areaY, areaW, listRef, poolControls, prefixStr, bgHex, txtHex) {
+    theme := GetTheme()
+    areaCtrl.Opt("Background" theme.panelBg)
+    areaCtrl.Redraw()
+
+    curX := areaX + 8
+    curY := areaY + 8
+    chipH := 26
+    gapX := 6
+    gapY := 6
+    maxRight := areaX + areaW - 8
+
+    for idx, chip in poolControls {
+        if (idx <= listRef.Length) {
+            labelText := prefixStr . listRef[idx]
+            sz := MeasureControlTextSize(chip.txt, labelText)
+            txtW := sz.w + 8
+            delW := 18
+            totalW := txtW + delW + 10
+
+            if (curX + totalW > maxRight && curX > areaX + 8) {
+                curX := areaX + 8
+                curY += chipH + gapY
+            }
+
+            chip.bg.Opt("Background" bgHex)
+            chip.bg.Move(curX, curY, totalW, chipH)
+            chip.bg.Visible := true
+
+            chip.txt.Text := labelText
+            chip.txt.SetFont("c" txtHex)
+            chip.txt.Move(curX + 6, curY + 2, txtW, chipH - 4)
+            chip.txt.Visible := true
+
+            chip.del.SetFont("c" theme.mutedText)
+            chip.del.Move(curX + 6 + txtW, curY + 2, delW, chipH - 4)
+            chip.del.Visible := true
+
+            chip.bg.Redraw()
+            chip.txt.Redraw()
+            chip.del.Redraw()
+
+            curX += totalW + gapX
+        } else {
+            chip.bg.Visible := false
+            chip.txt.Visible := false
+            chip.del.Visible := false
+        }
+    }
+}
+
+SetTagControlsState(enabled) {
+    global tagUi
+    tagUi["startBtn"].Enabled := enabled
+    tagUi["stopBtn"].Enabled := !enabled
+    tagUi["backBtn"].Enabled := enabled
+    tagUi["widList"].Enabled := enabled
+    tagUi["tagSelect"].Enabled := enabled
+    tagUi["addTagBtn"].Enabled := enabled
+    tagUi["remTagBtn"].Enabled := enabled
+    tagUi["refreshTagsBtn"].Enabled := enabled
+}
+
+StartTaggingMacro(*) {
+    global running, sendCount, commands, tagUi, selectedTagsList, selectedRemoveTagsList
+
+    if running {
+        ToolTip("Makro jest już uruchomione!")
+        SetTimer(() => ToolTip(), -1500)
+        return
+    }
+
+    if (selectedTagsList.Length = 0 && selectedRemoveTagsList.Length = 0) {
+        MsgBox("Dodaj co najmniej jeden tag do dodania (+ Dodaj) lub do usunięcia (- Usuń).")
+        return
+    }
+
+    rawText := GetRealEditValue(tagUi["widList"])
+
+    ; Wyciąganie unikalnych numerów WID
+    wids := []
+    seen := Map()
+    pos := 1
+    while RegExMatch(rawText, "\b(\d+)\b", &m, pos) {
+        w := m[1]
+        if !seen.Has(w) {
+            seen[w] := true
+            wids.Push(w)
+        }
+        pos := m.Pos + m.Len
+    }
+
+    if (wids.Length = 0) {
+        MsgBox("Nie wykryto żadnych numerów WID w wklejonym tekście.")
+        tagUi["widList"].Focus()
+        return
+    }
+
+    commands := []
+
+    ; 1. Komendy dodawania: s.tag <tag> WID1 WID2 ...
+    for _, tagName in selectedTagsList {
+        prefix := "s.tag " . tagName
+        curCmd := prefix
+        for _, w in wids {
+            if (StrLen(curCmd) + StrLen(w) + 1 > 1900) {
+                commands.Push(curCmd)
+                curCmd := prefix . " " . w
+            } else {
+                curCmd .= " " . w
+            }
+        }
+        if (curCmd != prefix)
+            commands.Push(curCmd)
+    }
+
+    ; 2. Komendy usuwania: s.tag remove <tag> WID1 WID2 ...
+    for _, tagName in selectedRemoveTagsList {
+        prefix := "s.tag remove " . tagName
+        curCmd := prefix
+        for _, w in wids {
+            if (StrLen(curCmd) + StrLen(w) + 1 > 1900) {
+                commands.Push(curCmd)
+                curCmd := prefix . " " . w
+            } else {
+                curCmd .= " " . w
+            }
+        }
+        if (curCmd != prefix)
+            commands.Push(curCmd)
+    }
+
+    running := true
+    sendCount := 0
+    SetTagControlsState(false)
+    tagUi["statusText"].Text := "Rozpoczęto: 0 / " commands.Length " komend (" wids.Length " kart)"
+
+    ToolTip("TAGOWANIE URUCHOMIONE (" commands.Length " komend)")
+    SetTimer(() => ToolTip(), -1800)
+
+    SetTimer(RunTaggingMacro, -10)
+}
+
+RunTaggingMacro() {
+    global running, commands, sendCount, tagUi
+
+    for command in commands {
+        if !running
+            break
+
+        channel := Mod(sendCount, 2) = 0 ? "komendy-1" : "komendy-2"
+        tagUi["statusText"].Text := "Wysyłanie (" (sendCount + 1) " / " commands.Length ") → #" channel
+
+        if !SendToChannel(channel, command)
+            break
+
+        sendCount++
+
+        if (sendCount < commands.Length) {
+            if !Wait(10000)
+                break
+        }
+    }
+
+    wasRunning := running
+    running := false
+    SetTagControlsState(true)
+    tagUi["statusText"].Text := "Zakończono: wysłano " sendCount " / " commands.Length " komend."
+
+    if wasRunning
+        MsgBox("Zakończono tagowanie kart (" sendCount " wysłanych komend).", "Tagowanie ukończone", "Iconi")
+}
 
 ; =====================================
 ; WSPÓLNE FUNKCJE POMOCNICZE (DISCORD / STOPER / ZATRZYMYWANIE)
@@ -7487,6 +7945,7 @@ StopCurrentMacro(*) {
     SetFigSendControlsState(true)
     SetWypControlsState(true)
     SetFavoriteControlsState(true)
+	SetTagControlsState(true)
 
     ToolTip("MAKRO ZATRZYMANE")
     SetTimer(() => ToolTip(), -1500)
