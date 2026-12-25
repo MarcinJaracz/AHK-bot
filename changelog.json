@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.4.3",
+    "date": "25.12.2026",
+    "changes": [
+      "Zmieniono input w trybie deweloperskim.",
+      "Dodano komunikat o dokarmieniu karty w podsumowaniu do SSS.",
+      "Teraz okna [Restarter, Ulepszenie do SSS, Kalkulator figurki, Tagowanie kart] są czyszczone z zawartości po wyjściu do menu głównego"
+    ]
+  },
+  {
     "version": "1.4.2",
     "date": "25.12.2026",
     "changes": [

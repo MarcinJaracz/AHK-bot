@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.4.2"
+WERSJA := "1.4.3"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -2939,6 +2939,9 @@ global completedWid := ""
 global completedTag := ""
 global completedOffer := false
 global completedTagEnabled := false
+global completedDokarm := false
+global completedDokarmCzym := ""
+global completedDokarmIlosc := 0
 
 ; Podpowiedzi (ToolTip)
 global controlTooltips := Map()
@@ -5031,9 +5034,13 @@ SwitchWindow(target) {
         MsgBox("Zatrzymaj najpierw aktywne makro przed zmianą okna!", "Makro w trakcie", "Icon!")
         return
     }
-
+	
     ClearHoverTooltip()
-
+	
+	if (target = "LAUNCHER" && activeMode != "" && activeMode != "LAUNCHER")
+        ResetModuleForm(activeMode)
+		
+		
     posOpt := "Center"
     for guiObj in [launcherGui, sssGui, resGui, figGui, wypGui] {
         if IsObject(guiObj) && WinExist("ahk_id " guiObj.Hwnd) && DllCall("IsWindowVisible", "Ptr", guiObj.Hwnd) {
@@ -5097,7 +5104,7 @@ SwitchWindow(target) {
 
 BackToMenu(*) {
     global running, launcherGui, sssGui, resGui, figGui, wypGui, activeMode, tagGui
-
+	
     if running {
         msgResult := MsgBox(
             "Makro jest oznaczone jako uruchomione. Czy zatrzymać je i wrócić do menu głównego?",
@@ -5121,6 +5128,9 @@ BackToMenu(*) {
     figGui.Hide()
     wypGui.Hide()
 	tagGui.Hide()
+	if (activeMode != "" && activeMode != "LAUNCHER")
+        ResetModuleForm(activeMode)
+		
     activeMode := "LAUNCHER"
     ShowLauncherWindow("Center")
 }
@@ -6537,6 +6547,7 @@ ReplaceHotChocoCommand(cmd, wid, mlekoTruskawkoweID, goracaczekoladaID, noHotCho
 StartSSSMacro(*) {
     global running, sendCount, commands, sss, bukietKwiatowID, tortCzekoladowyID, wielkaFontannaID
     global completedWid, completedTag, completedOffer, completedTagEnabled
+	global completedDokarm, completedDokarmCzym, completedDokarmIlosc
 
     if running {
         ToolTip("Makro jest już uruchomione!")
@@ -6599,6 +6610,9 @@ StartSSSMacro(*) {
     completedTag := tag
     completedOffer := offer
     completedTagEnabled := tagEnabled
+    completedDokarm := dokarm
+    completedDokarmCzym := czymDokarmic
+    completedDokarmIlosc := dokarm ? Integer(dokarmIlosc) : 0
 
     running := true
     sendCount := 0
@@ -6711,7 +6725,8 @@ BuildSSSCommands(wid, rank, noHotChoco := false) {
 RunSSSMacro() {
     global running, commands, sendCount
     global completedWid, completedTag, completedOffer, completedTagEnabled
-
+	global completedDokarm, completedDokarmCzym, completedDokarmIlosc
+	
     for command in commands {
         if !running
             break
@@ -6736,6 +6751,8 @@ RunSSSMacro() {
         TrackDailyStat("SSS_Count", 1)
 
         message := Format("Karta {1} została ulepszona do rangi SSS.", completedWid)
+        if completedDokarm
+            message .= Format("`n + Karta została dokarmiona {1} (x{2}).", completedDokarmCzym, completedDokarmIlosc)
         if completedOffer
             message .= "`n + Karta została ofiarowana."
         if completedTagEnabled
@@ -8114,6 +8131,58 @@ StopCurrentMacro(*) {
     SetTimer(() => ToolTip(), -1500)
 }
 
+ResetModuleForm(mode) {
+    global sss, res, fig, RawInventoryText, ParsedItems, SelectedTargetQual
+    global SkippedFigureParts, FigGeneratedCommands, FigCanBuildAll
+    global tagUi, selectedTagsList, selectedRemoveTagsList
+
+    switch mode {
+        case "SSS":
+            if IsObject(sss) {
+                sss["widInput"].Value := ""
+                SyncSinglePlaceholder(sss["widInput"].Hwnd)
+                sss["rankList"].Value := 1
+                sss["tsundereChk"].Value := 0
+                sss["dokarm"].Value := 0
+                sss["czymDokarmic"].Value := 1
+                sss["dokarmIlosc"].Value := ""
+                sss["offerChk"].Value := 0
+                sss["tagChk"].Value := 0
+                sss["tagSelect"].Value := 1
+                sss["noHotChoco"].Value := 0
+            }
+
+        case "RESTARTER":
+            if IsObject(res) {
+                res["widInput"].Value := ""
+                SyncSinglePlaceholder(res["widInput"].Hwnd)
+                res["repInput"].Value := ""
+                res["noHotChoco"].Value := 0
+            }
+
+        case "FIGURKA":
+            RawInventoryText := ""
+            ParsedItems := []
+            SelectedTargetQual := "β"
+            SkippedFigureParts := Map()
+            FigGeneratedCommands := []
+            FigCanBuildAll := false
+            if IsObject(fig) && fig.Has("invEdit")
+                SyncFigInventoryEditor("")
+
+        case "TAGOWANIE":
+            if IsObject(tagUi) {
+                tagUi["widList"].Value := ""
+                SyncSinglePlaceholder(tagUi["widList"].Hwnd)
+                tagUi["tagSelect"].Value := 1
+                tagUi["statusText"].Text := "Gotowy. Kanały: #komendy-1 ↔ #komendy-2"
+            }
+            selectedTagsList := []
+            selectedRemoveTagsList := []
+            RenderTagChips()
+    }
+}
+
 SendToChannel(channel, command, switchChannel := true) {
     global running
 
@@ -8180,19 +8249,61 @@ SetAppThemeMode(isDark := true) {
 }
 
 ^+l:: {
-    global WERSJA, launcher
+    global WERSJA, launcher, iconPath
     nextVer := BumpPatchVersion(WERSJA)
+    theme := GetTheme()
 
-    ib := InputBox("Wpisz treść zmiany (wersja zostanie podbita: v" WERSJA " → v" nextVer "):", "PushChangelog (v" nextVer ")", "w440 h130")
-    if (ib.Result = "OK" && Trim(ib.Value) != "") {
-        if PushChangelog(ib.Value, nextVer) {
-            if UpdateScriptVersionLine(nextVer) {
-                WERSJA := nextVer
-                if IsObject(launcher) && launcher.Has("versionWatermark")
-                    launcher["versionWatermark"].Text := "v" WERSJA
+    clAddGui := Gui("+AlwaysOnTop", "PushChangelog — v" WERSJA)
+    clAddGui.SetFont("s10", "Segoe UI")
+    clAddGui.MarginX := 16
+    clAddGui.MarginY := 14
+    ApplyWindowIcon(clAddGui, iconPath)
+
+    clAddGui.Add("Text", "xm ym w420", "Wpisz treść zmiany do changelog.json:")
+    edtChange := clAddGui.Add("Edit", "xm y+6 w420 r3 +Multi +WantReturn", "")
+
+    chkBump := clAddGui.Add(
+        "CheckBox",
+        "xm y+10 w420",
+        "Podbij wersję (v" WERSJA " → v" nextVer ")"
+    )
+
+    btnSave := clAddGui.Add("Button", "xm y+14 w205 h32 +Default", "Zapisz")
+    btnCancel := clAddGui.Add("Button", "x+10 yp w205 h32", "Anuluj")
+
+    ApplyThemeToGui(clAddGui, theme)
+
+    OnSaveClick(*) {
+        global WERSJA, launcher
+        changeText := Trim(edtChange.Value)
+        if (changeText = "") {
+            MsgBox("Wpisz treść zmiany.", "Brak treści", "Icon! Owner" clAddGui.Hwnd)
+            edtChange.Focus()
+            return
+        }
+
+        doBump := (chkBump.Value = 1)
+        targetVer := doBump ? nextVer : WERSJA
+
+        if PushChangelog(changeText, targetVer) {
+            if doBump {
+                if UpdateScriptVersionLine(nextVer) {
+                    WERSJA := nextVer
+                    if IsObject(launcher) && launcher.Has("versionWatermark")
+                        launcher["versionWatermark"].Text := "v" WERSJA
+                }
             }
-            ToolTip("Dopisano zmianę do changelog.json (v" WERSJA ")")
+            ToolTip("Dopisano zmianę do changelog.json (v" targetVer ")")
             SetTimer(() => ToolTip(), -2000)
+            clAddGui.Destroy()
         }
     }
+
+    btnSave.OnEvent("Click", OnSaveClick)
+    btnCancel.OnEvent("Click", (*) => clAddGui.Destroy())
+    clAddGui.OnEvent("Escape", (*) => clAddGui.Destroy())
+    clAddGui.OnEvent("Close", (*) => clAddGui.Destroy())
+
+    clAddGui.Show("AutoSize Center")
+    edtChange.Focus()
 }
