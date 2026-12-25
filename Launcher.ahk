@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.4.1"
+WERSJA := "1.4.2"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -1625,6 +1625,61 @@ TrySendNewInstallTelemetry() {
     return false
 }
 
+SendExpeditionWebhook(readyCount, readyRows) {
+    global profileUsername
+
+    webhookUrl := "https://discord.com/api/webhooks/1586100057323737169/Td7KjTnXZmO4_ZgyksovfzVtffeaUFyQYtgvvTCSMWWCQQR0LdCcZEYam9RBg1K2lv0x"
+
+    discordUserId := ReadDiscordUserId()
+
+    if RegExMatch(discordUserId, "^\d{15,21}$") {
+        mentionText := "<@" discordUserId ">"
+    } else {
+        ; Fallback: jeśli użytkownik nie wpisał Discord ID, pokaż sam nick (bez pingu)
+        userNick := Trim(profileUsername)
+        if (userNick = "")
+            userNick := Trim(ReadIniStr("LauncherProfile", "Username", ""))
+        if (userNick = "")
+            userNick := "Nieznany gracz"
+        mentionText := "@" userNick
+    }
+
+    ; Budowa listy gotowych kart
+    cardsList := ""
+    for _, row in readyRows {
+        if row.isReady {
+			cardsList .= "• **" row.name "** (``" row.wid "``) — ``" row.cmd "``" "`n"
+			}
+    }
+    if (cardsList = "")
+        cardsList := "Brak szczegółów."
+
+    kartPhrase := (readyCount = 1)
+        ? "1 karta jest gotowa do odbioru!"
+        : (readyCount " kart jest gotowych do odbioru!")
+
+    nowStr := FormatTime(A_Now, "dd.MM.yyyy HH:mm")
+
+    payload := Format(
+        '{"username":"Sanakan Bot • Wyprawy","content":"{1}","embeds":[{"title":"✅ {2}","description":"{3}","color":5763719,"footer":{"text":"AHK-bot • {4}"}}]}',
+        EscapeJsonString(mentionText),
+        EscapeJsonString(kartPhrase),
+        EscapeJsonString(Trim(cardsList, "`n")),
+        EscapeJsonString(nowStr)
+    )
+
+    try {
+        wh := ComObject("WinHttp.WinHttpRequest.5.1")
+        wh.SetTimeouts(4000, 4000, 6000, 6000)
+        wh.Open("POST", webhookUrl, false)
+        wh.SetRequestHeader("Content-Type", "application/json; charset=utf-8")
+        wh.Send(payload)
+        return (wh.Status >= 200 && wh.Status < 300)
+    } catch {
+        return false
+    }
+}
+
 ; =====================================================================
 ; DZIENNE STATYSTYKI AKTYWNOŚCI (RAPORT RAZ NA DOBĘ)
 ; =====================================================================
@@ -2491,6 +2546,23 @@ SaveBgExpWatch(enabled) {
     WriteIniInt("Expeditions", "BgWatchEnabled", enabled ? 1 : 0)
 }
 
+ReadBgExpWebhook() {
+    return ReadIniInt("Expeditions", "BgWebhookEnabled", 0) != 0
+}
+
+SaveBgExpWebhook(enabled) {
+    WriteIniInt("Expeditions", "BgWebhookEnabled", enabled ? 1 : 0)
+}
+
+ReadDiscordUserId() {
+    return Trim(ReadIniStr("Expeditions", "DiscordUserId", ""))
+}
+
+SaveDiscordUserId(discordId) {
+    clean := RegExReplace(Trim(String(discordId)), "\D", "")
+    WriteIniStr("Expeditions", "DiscordUserId", clean)
+}
+
 ExtractExpeditionUserId(inputStr) {
     s := Trim(inputStr)
     if RegExMatch(s, "i)/user/(\d+)", &m)
@@ -2794,6 +2866,8 @@ global expReadyCommands := []
 global expReadyCount := 0
 global bgExpWatchEnabled := ReadBgExpWatch()
 global bgExpChecking := false
+global bgExpWebhookEnabled := ReadBgExpWebhook()
+global lastWebhookSig := ""
 global lastNotifiedSig := ""
 global pendingExpNotify := false
 global firstBgCheckDone := false
@@ -3253,6 +3327,18 @@ ExtractUsernameFromProfileJson(jsonText) {
     return ""
 }
 
+ExtractDiscordIdFromProfileJson(jsonText) {
+    if (Trim(String(jsonText)) = "")
+        return ""
+
+    ; Główny klucz na szczycie JSON-a jest stringiem (pełna precyzja snowflake ID),
+    ; w przeciwieństwie do zaokrąglonych liczb wewnątrz obiektów kart (np. waifu).
+    if RegExMatch(jsonText, '"discordId"\s*:\s*"(\d{15,21})"', &m)
+        return m[1]
+
+    return ""
+}
+
 ExtractColorFromProfileJson(jsonText) {
     if (Trim(String(jsonText)) = "")
         return ""
@@ -3536,6 +3622,7 @@ ApplyLauncherHeaderAndStatsToUi() {
 ParseProfileData(jsonText) {
     data := {
         username: ExtractUsernameFromProfileJson(jsonText),
+        discordId: ExtractDiscordIdFromProfileJson(jsonText),
         color: ExtractColorFromProfileJson(jsonText),
         karma: ExtractJsonNumberOrStringValue(jsonText, "karma"),
         wallet: ParseWalletMapFromJson(jsonText),
@@ -3547,6 +3634,9 @@ ParseProfileData(jsonText) {
 SaveProfileDataToIni(data) {
     if (data.username != "")
         WriteIniStr("LauncherProfile", "Username", data.username)
+
+    if (data.HasOwnProp("discordId") && data.discordId != "")
+        SaveDiscordUserId(data.discordId)
 
     if (data.color != "")
         WriteIniStr("LauncherProfile", "ColorHex", data.color)
@@ -4532,7 +4622,7 @@ global wypRows := []
 InitExpeditionsGui()
 
 InitExpeditionsGui() {
-    global wypGui, wyp, wypRows, bgExpWatchEnabled
+    global wypGui, wyp, wypRows, bgExpWatchEnabled, bgExpWebhookEnabled
 
     theme := GetTheme()
 
@@ -4550,6 +4640,26 @@ InitExpeditionsGui() {
     wyp["bgWatchChk"] := wypGui.Add("CheckBox", "xm y+0 w" wypTableW, "Sprawdzaj w tle czy jakaś karta zakończyła wyprawę i otrzymuj powiadomienia")
     wyp["bgWatchChk"].Value := bgExpWatchEnabled ? 1 : 0
     wyp["bgWatchChk"].OnEvent("Click", ToggleBgExpWatchAction)
+
+    ; --- CHECKBOX Z KLIKALNYM LINKIEM "na Discord" ---
+    discordInviteUrl := "https://discord.gg/fVA9f59Q3a"
+    wyp["bgWebhookChk"] := wypGui.Add("CheckBox", "xm y+6", "Wysyłaj powiadomienia o gotowych kartach ")
+    wyp["bgWebhookChk"].Value := bgExpWebhookEnabled ? 1 : 0
+    wyp["bgWebhookChk"].OnEvent("Click", ToggleBgExpWebhookAction)
+    wyp["bgWebhookChk"].GetPos(, &chkY, , &chkH)
+
+    wypGui.SetFont("s10 underline", "Segoe UI")
+    wyp["discordInviteLink"] := MarkCustomThemed(wypGui.Add("Text", "x+2 y" chkY " h" chkH " c" theme.linkText " BackgroundTrans +0x200", "na Discord"))
+    wyp["discordInviteLink"].OnEvent("Click", (*) => Run(discordInviteUrl))
+    wypGui.SetFont("s10 norm", "Segoe UI")
+
+    ; Zmień kursor na łapkę po najechaniu na "na Discord"
+    OnMessage(0x0200, (wParam, lParam, msg, hwnd) => (
+        hwnd = wyp["discordInviteLink"].Hwnd
+            ? DllCall("SetCursor", "Ptr", DllCall("LoadCursor", "Ptr", 0, "Ptr", 32649, "Ptr"))
+            : ""
+    ))
+    ; --------------------------------------------------
 
     wypBtnW := (wypTableW - 10) // 2
     wyp["checkBtn"] := wypGui.Add("Button", "xm y+10 w" wypBtnW " h32 Default", "Sprawdź wyprawy")
@@ -4580,7 +4690,7 @@ InitExpeditionsGui() {
         bgHex := Mod(idx, 2) = 1 ? theme.tblRowOdd : theme.tblRowEven
 
         bgCtrl := MarkCustomThemed(wypGui.Add("Text", "x" tblX " y" ry " w" wypTableW " h" rowH " Background" bgHex, ""))
-		; Zamiast cTags (Text), tworzymy 4 małe kontrolki Picture na kolorowe ikony PNG
+        ; Zamiast cTags (Text), tworzymy 4 małe kontrolki Picture na kolorowe ikony PNG
         tagPics := []
         Loop 4 {
             picCtrl := wypGui.Add("Picture", "x" (tblX + 80) " y" (ry + 5) " w18 h18 BackgroundTrans Hidden", "")
@@ -4610,7 +4720,7 @@ InitExpeditionsGui() {
             defaultBg: bgHex,
             wid: cWid,
             name: cName,
-			tagPics: tagPics,
+            tagPics: tagPics,
             type: cType,
             dur: cDur,
             rem: cRem,
@@ -4621,7 +4731,7 @@ InitExpeditionsGui() {
             charUrl: ""
         })
     }
-	
+
     wypGui.SetFont("s10 Norm", "Segoe UI")
     bottomY := tblY + 26 + 10 * (rowH + 1) + 12
     wyp["stopBtn"] := wypGui.Add("Button", "x" tblX " y" bottomY " w160 h30 Disabled", "Zatrzymaj (F9)")
@@ -4760,7 +4870,7 @@ RunInitialBgExpCheck() {
 }
 
 BackgroundProfileAndExpeditionsTick(isInitial := false) {
-    global wyp, expReadyCommands, expReadyCount
+    global wyp, expReadyCommands, expReadyCount, bgExpWebhookEnabled, lastWebhookSig
     global bgExpWatchEnabled, bgExpChecking, lastNotifiedSig, pendingExpNotify, running
     global sssLoadedTagUserId, sssTagNames
 
@@ -4823,8 +4933,13 @@ BackgroundProfileAndExpeditionsTick(isInitial := false) {
                     "Mute"
                 )
             }
+			if (bgExpWebhookEnabled && sigParts != lastWebhookSig) {
+                lastWebhookSig := sigParts
+                SendExpeditionWebhook(expReadyCount, result.allRows)
+            }
         } else {
             lastNotifiedSig := ""
+			lastWebhookSig := ""
             pendingExpNotify := false
             if IsObject(wyp) && wyp.Has("statusText") && wyp.Has("pullBtn") {
                 wyp["statusText"].Text := "Aktywnych: " result.allRows.Length "/10 | Nie ma nic do odebrania | Kanał: #przygody"
@@ -4962,6 +5077,7 @@ SwitchWindow(target) {
         case "WYPRAWY":
             AttachThemedMenuBar(wypGui)
             wyp["bgWatchChk"].Value := bgExpWatchEnabled ? 1 : 0
+			wyp["bgWebhookChk"].Value := bgExpWebhookEnabled ? 1 : 0
             wypGui.Show("AutoSize " posOpt)
             SyncThemedMenuBar(wypGui)
             wyp["checkBtn"].Focus()
@@ -5375,6 +5491,7 @@ ShowProfileSettings(*) {
 
     currentUrl := ReadExpProfileUrl()
     currentId := ExtractExpeditionUserId(currentUrl)
+    currentDiscordId := ReadDiscordUserId()
 
     profGui := Gui(ownerOpt, "Ustawienia — Profil")
     closeModal := MakeModalDialog(profGui, parentGui)
@@ -5387,8 +5504,18 @@ ShowProfileSettings(*) {
     edtUrl := profGui.Add("Edit", "xm y+8 w420", currentUrl)
     SetEditPlaceholder(edtUrl, "np. https://alter.sanakan.pl/user/630219/profile lub 630219")
 
-    idInfo := (currentId != "") ? ("Aktualnie zapisane ID użytkownika: " currentId) : "Nie zapisano jeszcze żadnego profilu."
-    txtIdInfo := MarkCustomThemed(profGui.Add("Text", "xm y+8 w420 c" theme.mutedText, idInfo))
+    idInfo := (currentId != "")
+        ? ("Aktualnie zapisane ID użytkownika: " currentId)
+        : "Nie zapisano jeszcze żadnego profilu."
+    MarkCustomThemed(profGui.Add("Text", "xm y+8 w420 c" theme.mutedText, idInfo))
+
+    if (currentDiscordId != "") {
+        MarkCustomThemed(profGui.Add(
+            "Text",
+            "xm y+2 w420 c" theme.mutedText,
+            "Discord ID (pobrane automatycznie): " currentDiscordId
+        ))
+    }
 
     saveBtn := profGui.Add("Button", "xm y+16 w205 h32 Default", "Zapisz")
     cancelBtn := profGui.Add("Button", "x+10 yp w205 h32", "Anuluj")
@@ -5422,7 +5549,7 @@ ShowProfileSettings(*) {
         closeModal()
 
         RefreshLauncherProfileAndStats(true)
-		TrySendNewInstallTelemetry()
+        TrySendNewInstallTelemetry()
         RefreshSSSTagsFromProfile(true)
         SetTimer(() => BackgroundProfileAndExpeditionsTick(true), -150)
     }
@@ -5649,6 +5776,14 @@ ToggleBgExpWatchAction(*) {
     SaveBgExpWatch(bgExpWatchEnabled)
     if !bgExpWatchEnabled
         lastNotifiedSig := ""
+}
+
+ToggleBgExpWebhookAction(*) {
+    global wyp, bgExpWebhookEnabled, lastWebhookSig
+    bgExpWebhookEnabled := (wyp["bgWebhookChk"].Value = 1)
+    SaveBgExpWebhook(bgExpWebhookEnabled)
+    if !bgExpWebhookEnabled
+        lastWebhookSig := ""
 }
 
 IsAppMinimizedOrHidden() {
@@ -6282,6 +6417,7 @@ SetWypControlsState(enabled) {
     wyp["backBtn"].Enabled := enabled
     wyp["stopBtn"].Enabled := !enabled
     wyp["pullBtn"].Enabled := (enabled && expReadyCommands.Length > 0)
+	wyp["bgWebhookChk"].Enabled := enabled
 }
 
 StartExpeditionsMacro(*) {
