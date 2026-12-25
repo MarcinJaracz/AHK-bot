@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.4.1",
+    "date": "25.12.2026",
+    "changes": [
+      "Dodano przycisk czyszczący okno Tagowania."
+    ]
+  },
+  {
     "version": "1.4.0",
     "date": "25.12.2026",
     "changes": [

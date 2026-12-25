@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.4.0"
+WERSJA := "1.4.1"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -4725,7 +4725,9 @@ tagUi["statusText"] := MarkCustomThemed(tagGui.Add("Text", "xm y" (remAreaY + 70
 
 tagUi["startBtn"] := tagGui.Add("Button", "xm y+12 w215 h32 Default", "Uruchom (F8)")
 tagUi["stopBtn"] := tagGui.Add("Button", "x+10 yp w215 h32 Disabled", "Zatrzymaj (F9)")
-tagUi["backBtn"] := tagGui.Add("Button", "xm y+10 w440 h28", "← Powrót do menu głównego")
+tagUi["backBtn"] := tagGui.Add("Button", "xm y+10 w290 h28", "← Powrót do menu głównego")
+tagUi["clearAllBtn"] := tagGui.Add("Button", "x+10 yp w140 h28", "Wyczyść wszystko")
+tagUi["clearAllBtn"].OnEvent("Click", ClearAllTaggingData)
 
 AttachThemedMenuBar(tagGui)
 ApplyThemeToGui(tagGui)
@@ -4908,7 +4910,7 @@ CheckAndPromptFirstRunSetup() {
 }
 
 SwitchWindow(target) {
-    global running, activeMode, launcherGui, sssGui, resGui, figGui, wypGui, RawInventoryText, sss, res, fig, wyp, bgExpWatchEnabled
+    global running, activeMode, launcherGui, sssGui, resGui, figGui, wypGui, tagGui, RawInventoryText, sss, res, fig, wyp, bgExpWatchEnabled
 
     if running {
         MsgBox("Zatrzymaj najpierw aktywne makro przed zmianą okna!", "Makro w trakcie", "Icon!")
@@ -4931,6 +4933,7 @@ SwitchWindow(target) {
     resGui.Hide()
     figGui.Hide()
     wypGui.Hide()
+	tagGui.Hide()
 
     activeMode := target
 
@@ -7568,6 +7571,29 @@ AddSelectedRemoveTagChip(*) {
     RenderTagChips()
 }
 
+ClearAllTaggingData(*) {
+    global tagUi, selectedTagsList, selectedRemoveTagsList, running
+
+    if running
+        return
+
+    ; 1. Wyczyść pole WID-ów i przywróć placeholder
+    tagUi["widList"].Value := ""
+    SyncSinglePlaceholder(tagUi["widList"].Hwnd)
+
+    ; 2. Wyczyść obie listy tagów
+    selectedTagsList := []
+    selectedRemoveTagsList := []
+
+    ; 3. Przerysuj puste pola (pokażą się z powrotem teksty pomocnicze)
+    RenderTagChips()
+
+    ; 4. Zaktualizuj status
+    tagUi["statusText"].Text := "Wyczyszczono listę WIDów oraz wszystkie wybrane tagi."
+    ToolTip("Wyczyszczono wszystko")
+    SetTimer(() => ToolTip(), -1200)
+}
+
 RemoveTagChip(chipIdx, *) {
     global selectedTagsList, running
     if running
@@ -7698,6 +7724,7 @@ SetTagControlsState(enabled) {
     tagUi["addTagBtn"].Enabled := enabled
     tagUi["remTagBtn"].Enabled := enabled
     tagUi["refreshTagsBtn"].Enabled := enabled
+	tagUi["clearAllBtn"].Enabled := enabled
 }
 
 StartTaggingMacro(*) {
