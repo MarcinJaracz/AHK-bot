@@ -8249,7 +8249,7 @@ SetAppThemeMode(isDark := true) {
 }
 
 ^+l:: {
-    global WERSJA, launcher, iconPath
+    global WERSJA, launcher, iconPath, repoChangelogPath, configDir, tempAssetsDir
     nextVer := BumpPatchVersion(WERSJA)
     theme := GetTheme()
 
@@ -8259,20 +8259,94 @@ SetAppThemeMode(isDark := true) {
     clAddGui.MarginY := 14
     ApplyWindowIcon(clAddGui, iconPath)
 
-    clAddGui.Add("Text", "xm ym w420", "Wpisz treść zmiany do changelog.json:")
-    edtChange := clAddGui.Add("Edit", "xm y+6 w420 r3 +Multi +WantReturn", "")
+    ; --- Podgląd istniejących zmian dla obecnej wersji ---
+    clAddGui.SetFont("s9 Bold", "Segoe UI")
+    clAddGui.Add("Text", "xm ym w440", "Zmiany już zapisane w v" WERSJA ":")
+    clAddGui.SetFont("s9 Norm", "Segoe UI")
 
+    existingText := GetCurrentVersionChangelogPreview(WERSJA)
+    edtPreview := clAddGui.Add("Edit", "xm y+4 w440 r4 +ReadOnly +Multi +VScroll", existingText)
+
+    ; --- Szybkie prefiksy ---
+    clAddGui.SetFont("s9 Bold", "Segoe UI")
+    clAddGui.Add("Text", "xm y+12 w440", "Treść nowej zmiany:")
+    clAddGui.SetFont("s8.5 Norm", "Segoe UI")
+
+    btnPrefAdd := clAddGui.Add("Button", "xm y+4 w82 h24", "[Dodano]")
+    btnPrefFix := clAddGui.Add("Button", "x+6 yp w96 h24", "[Poprawiono]")
+    btnPrefChg := clAddGui.Add("Button", "x+6 yp w90 h24", "[Zmieniono]")
+    btnPrefRem := clAddGui.Add("Button", "x+6 yp w84 h24", "[Usunięto]")
+
+    clAddGui.SetFont("s10 Norm", "Segoe UI")
+    edtChange := clAddGui.Add("Edit", "xm y+6 w440 r3 +Multi +WantReturn", "")
+
+    ; --- Checkbox podbicia wersji ---
     chkBump := clAddGui.Add(
         "CheckBox",
-        "xm y+10 w420",
+        "xm y+10 w440",
         "Podbij wersję (v" WERSJA " → v" nextVer ")"
     )
 
-    btnSave := clAddGui.Add("Button", "xm y+14 w205 h32 +Default", "Zapisz")
-    btnCancel := clAddGui.Add("Button", "x+10 yp w205 h32", "Anuluj")
+    ; --- Główne przyciski ---
+    btnSave   := clAddGui.Add("Button", "xm y+12 w215 h32 +Default", "Zapisz")
+    btnCancel := clAddGui.Add("Button", "x+10 yp w215 h32", "Anuluj")
+
+    ; --- Skróty deweloperskie do folderów i pliku ---
+    clAddGui.SetFont("s8.5 Norm", "Segoe UI")
+    btnOpenJson   := clAddGui.Add("Button", "xm y+12 w105 h26", "changelog.json")
+    btnOpenConfig := clAddGui.Add("Button", "x+6 yp w106 h26", "config.ini")
+    btnOpenAssets := clAddGui.Add("Button", "x+6 yp w106 h26", "Assety")
+    btnOpenScript := clAddGui.Add("Button", "x+6 yp w105 h26", "Folder bota")
 
     ApplyThemeToGui(clAddGui, theme)
 
+    ; --- Zagnieżdżona funkcja podglądu ---
+    GetCurrentVersionChangelogPreview(targetVer) {
+        entries := LoadChangelogEntries(false)
+        for _, entry in entries {
+            if (entry.version = targetVer) {
+                if (entry.changes.Length = 0)
+                    return "(brak wpisów dla v" targetVer ")"
+                out := ""
+                for _, line in entry.changes
+                    out .= "• " line "`r`n"
+                return RTrim(out, "`r`n")
+            }
+        }
+        return "(brak wpisów dla v" targetVer " w lokalnym changelog.json)"
+    }
+
+    ; --- Obsługa prefiksów ---
+    InsertPrefix(prefix) {
+        cur := LTrim(edtChange.Value)
+        cur := RegExReplace(cur, "^\[[^\]]+\]\s*", "")
+        edtChange.Value := prefix " " cur
+        edtChange.Focus()
+        SendMessage(0x00B1, StrLen(edtChange.Value), StrLen(edtChange.Value), edtChange.Hwnd)
+    }
+
+    btnPrefAdd.OnEvent("Click", (*) => InsertPrefix("[Dodano]"))
+    btnPrefFix.OnEvent("Click", (*) => InsertPrefix("[Poprawiono]"))
+    btnPrefChg.OnEvent("Click", (*) => InsertPrefix("[Zmieniono]"))
+    btnPrefRem.OnEvent("Click", (*) => InsertPrefix("[Usunięto]"))
+
+    ; --- Obsługa skrótów do plików/folderów ---
+    btnOpenJson.OnEvent("Click", (*) => (
+        FileExist(repoChangelogPath)
+            ? Run(repoChangelogPath)
+            : MsgBox("Nie znaleziono pliku:`n" repoChangelogPath, "Brak pliku", "Icon! Owner" clAddGui.Hwnd)
+    ))
+    btnOpenConfig.OnEvent("Click", (*) => (
+        EnsureConfigDir(),
+        Run(configDir)
+    ))
+    btnOpenAssets.OnEvent("Click", (*) => (
+        EnsureTempAssetsDir(),
+        Run(tempAssetsDir)
+    ))
+	btnOpenScript.OnEvent("Click", (*) => Run(A_ScriptDir))
+	
+    ; --- Zapis ---
     OnSaveClick(*) {
         global WERSJA, launcher
         changeText := Trim(edtChange.Value)
