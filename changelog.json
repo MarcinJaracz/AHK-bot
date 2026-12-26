@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.4.4",
+    "date": "26.12.2026",
+    "changes": [
+      "[Dodano] Nowy program do wyzwalania kart masowo"
+    ]
+  },
+  {
     "version": "1.4.3",
     "date": "25.12.2026",
     "changes": [

@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.4.3"
+WERSJA := "1.4.4"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -1718,8 +1718,9 @@ CheckAndSendDailyReport() {
     figCalc      := ReadIniInt("DailyStats", "Fig_Calc", 0)
     figBuilt     := ReadIniInt("DailyStats", "Fig_Built", 0)
     favClicks    := ReadIniInt("DailyStats", "Fav_Clicks", 0)
+	releaseCount := ReadIniInt("DailyStats", "Release_Count", 0)
 
-    totalActivity := sssCount + restartCount + expPulled + figCalc + figBuilt + favClicks
+    totalActivity := sssCount + restartCount + expPulled + figCalc + figBuilt + favClicks + releaseCount
 
     ; Użytkownik nie korzystał z programu — po cichu przesuwamy datę bez wysyłania spamu
     if (totalActivity = 0) {
@@ -1742,7 +1743,9 @@ CheckAndSendDailyReport() {
         lines .= "• Sprawdzeń w kalkulatorze figurki: **" figCalc "**`n"
     if (figBuilt > 0)
         lines .= "• Wykonał pełne złożenie figurki: **" figBuilt "**`n"
-
+	if (releaseCount > 0)
+        lines .= "• Wyzwolił kart: **" releaseCount "**`n"
+		
     if SendDailyReportWebhook(reportDate, Trim(lines, "`n")) {
         WriteIniStr("DailyStats", "Date", todayStr)
         WriteIniInt("DailyStats", "SSS_Count", 0)
@@ -1751,6 +1754,7 @@ CheckAndSendDailyReport() {
         WriteIniInt("DailyStats", "Fig_Calc", 0)
         WriteIniInt("DailyStats", "Fig_Built", 0)
         WriteIniInt("DailyStats", "Fav_Clicks", 0)
+		WriteIniInt("DailyStats", "Release_Count", 0)
     }
 }
 
@@ -2199,6 +2203,34 @@ global ModuleGuides := Map(
                     "• Program automatycznie usuwa duplikaty numerów WID.",
                     "• Jeśli lista kart dla jednego tagu przekroczy limit znaków wiadomości na Discordzie, zostanie automatycznie podzielona na kilka komend.",
                     "• W pierwszej kolejności wysyłane są wszystkie komendy dodawania tagów, a następnie komendy ich usuwania."
+                ]
+            }
+        ]
+    },
+	"WYZWALACZ", {
+        title: "Wyzwalacz — Poradnik",
+        sections: [
+            {
+                heading: "Do czego służy ten moduł?",
+                lines: [
+                    "Pozwala masowo wyzwalać karty z podanej listy numerów WID. Program wysyła komendy s.wyzwol WID (po jednej karcie na komendę) naprzemiennie na kanały #komendy-1 i #komendy-2 w odstępach co 10 sekund."
+                ]
+            },
+            {
+                heading: "Koszt wyzwolenia i karma",
+                lines: [
+                    "• Standardowy koszt wyzwolenia jednej karty to 200 CT.",
+                    "• Jeśli Twoja karma wynosi -2000 lub mniej, koszt spada do 150 CT.",
+                    "• Jeśli Twoja karma wynosi 2000 lub więcej, koszt również spada do 150 CT."
+                ]
+            },
+            {
+                heading: "Jak używać krok po kroku",
+                lines: [
+                    "1. Wklej listę numerów WID do pola tekstowego (program automatycznie usuwa duplikaty).",
+                    "2. Sprawdź wyliczony koszt CT oraz swoje aktualne saldo nad przyciskiem.",
+                    "3. Jeśli saldo CT wystarcza, kliknij 'Wyzwól je wszystkie!' (lub F8).",
+                    "4. Aby przerwać w dowolnym momencie, kliknij 'Zatrzymaj (F9)'."
                 ]
             }
         ]
@@ -2659,8 +2691,8 @@ global FigureParts := [
 ; =====================================================================
 
 GetActiveParentGui() {
-    global launcherGui, sssGui, resGui, figGui, wypGui, tagGui
-	for g in [launcherGui, sssGui, resGui, figGui, wypGui, tagGui] {
+    global launcherGui, sssGui, resGui, figGui, wypGui, tagGui, wyzGui
+    for g in [launcherGui, sssGui, resGui, figGui, wypGui, tagGui, wyzGui] {
         if IsObject(g) && WinExist("ahk_id " g.Hwnd) && DllCall("IsWindowVisible", "Ptr", g.Hwnd)
             return g
     }
@@ -3154,12 +3186,12 @@ HexToBgrColor(hexStr) {
 ; =====================================================================
 
 RefreshAllWindowsTheme() {
-	global launcherGui, sssGui, resGui, figGui, wypGui, tagGui, launcher, wyp, wypRows, fig, RawInventoryText
-	
-    theme := GetTheme()
-	SetAppThemeMode(theme.isDark)
+	global launcherGui, sssGui, resGui, figGui, wypGui, tagGui, wyzGui, launcher, wyp, wypRows, fig, RawInventoryText
 
-    for guiObj in [launcherGui, sssGui, resGui, figGui, wypGui, tagGui] {
+    theme := GetTheme()
+    SetAppThemeMode(theme.isDark)
+
+    for guiObj in [launcherGui, sssGui, resGui, figGui, wypGui, tagGui, wyzGui] {
         if IsObject(guiObj)
             ApplyThemeToGui(guiObj, theme)
     }
@@ -3259,6 +3291,7 @@ RefreshAllWindowsTheme() {
             }
         }
     }
+	UpdateWyzwalaczCostPreview()
 	RefreshAllPlaceholders()
 }
 
@@ -3620,6 +3653,7 @@ ApplyLauncherHeaderAndStatsToUi() {
             }
         }
     }
+	UpdateWyzwalaczCostPreview()
 }
 
 ParseProfileData(jsonText) {
@@ -4368,10 +4402,41 @@ InitLauncherGui() {
     )
     btnOpenTagowanie.OnEvent("Click", (*) => SwitchWindow("TAGOWANIE"))
 	
+	wyzBorderImg := CreateGradientBorderImage(btnW, btnH, borderPx, "wyz_border")
+    wyzFramePic := launcherGui.Add("Picture", "x" btnCenterX " y+10 w" btnW " h" btnH, wyzBorderImg)
+    wyzFramePic.GetPos(&wyzX, &wyzY, , &wyzH)
+    btnOpenWyzwalacz := launcherGui.Add(
+        "Button",
+        "x" (wyzX + borderPx) " y" (wyzY + borderPx) " w" (btnW - borderPx * 2) " h" (btnH - borderPx * 2),
+        "Wyzwalacz"
+    )
+    btnOpenWyzwalacz.OnEvent("Click", (*) => SwitchWindow("WYZWALACZ"))
+
+    ; Kolorowe ikony Twemoji PNG po obu stronach napisu "Wyzwalacz"
+    wyzIconPath := EnsureTagEmojiPng("locked", "⛔", 18)
+    if (wyzIconPath != "" && FileExist(wyzIconPath)) {
+        iconSz := 18
+        innerBtnW := btnW - borderPx * 2
+        innerBtnH := btnH - borderPx * 2
+        wyzIconY := wyzY + borderPx + (innerBtnH - iconSz) // 2
+        wyzLeftIcon := launcherGui.Add(
+            "Picture",
+            "x" (wyzX + borderPx + 42) " y" wyzIconY " w" iconSz " h" iconSz " BackgroundTrans",
+            wyzIconPath
+        )
+        wyzRightIcon := launcherGui.Add(
+            "Picture",
+            "x" (wyzX + borderPx + innerBtnW - 42 - iconSz) " y" wyzIconY " w" iconSz " h" iconSz " BackgroundTrans",
+            wyzIconPath
+        )
+        wyzLeftIcon.OnEvent("Click", (*) => SwitchWindow("WYZWALACZ"))
+        wyzRightIcon.OnEvent("Click", (*) => SwitchWindow("WYZWALACZ"))
+    }
+	
     expandBtnW := 34
     expandBtnH := 24
     expandBtnX := 18 + panelW - expandBtnW
-    expandBtnY := tagY + tagH + 10
+    expandBtnY := wyzY + wyzH + 10
 
     launcherGui.SetFont("s8 Norm", "Segoe UI")
     launcher["versionWatermark"] := MarkCustomThemed(launcherGui.Add(
@@ -4850,11 +4915,53 @@ tagUi["backBtn"].OnEvent("Click", (*) => SwitchWindow("LAUNCHER"))
 tagGui.OnEvent("Close", (*) => ExitApp())
 ; ---
 
+
+; --- 7. OKNO: WYZWALACZ ---
+global wyzGui := Gui(, "Wyzwalacz kart")
+wyzGui.SetFont("s10", "Segoe UI")
+
+global wyzUi := Map()
+
+AddModuleHeaderWithInfo(wyzGui, "Wyzwalacz", "WYZWALACZ", 440, 18, 14)
+
+wyzGui.SetFont("s9.5 Bold", "Segoe UI")
+wyzUi["walletText"] := MarkCustomThemed(wyzGui.Add("Text", "xm y+0 w440 Center c" GetTheme().text, "Saldo CT: —  |  Karma: — (koszt: 200 CT/karta)"))
+wyzGui.SetFont("s10 Norm", "Segoe UI")
+
+wyzGui.Add("Text", "xm y+10 w440", "Wklej listę WIDów do wyzwolenia (duplikaty są usuwane):")
+wyzUi["widList"] := wyzGui.Add("Edit", "xm y+6 w440 h160 +Multi +WantReturn +VScroll", "")
+SetEditPlaceholder(wyzUi["widList"], "np. 2109691 2357574 1948201")
+wyzUi["widList"].OnEvent("Change", (*) => UpdateWyzwalaczCostPreview())
+
+wyzUi["costText"] := MarkCustomThemed(wyzGui.Add("Text", "xm y+10 w440 Center c" GetTheme().mutedText, "Unikalnych kart: 0  |  Koszt operacji: 0 CT"))
+
+wyzGui.SetFont("s9.5 Bold", "Segoe UI")
+wyzUi["warnText"] := MarkCustomThemed(wyzGui.Add("Text", "xm y+6 w440 h20 Center c" GetTheme().text, ""))
+wyzGui.SetFont("s10 Norm", "Segoe UI")
+
+wyzUi["startBtn"] := wyzGui.Add("Button", "xm y+6 w285 h34 Default", "Wyzwól je wszystkie!")
+wyzUi["stopBtn"] := wyzGui.Add("Button", "x+10 yp w145 h34 Disabled", "Zatrzymaj (F9)")
+
+wyzUi["statusText"] := MarkCustomThemed(wyzGui.Add("Text", "xm y+10 w440 c" GetTheme().mutedText, "Gotowy. Kanały: #komendy-1 ↔ #komendy-2"))
+
+wyzUi["backBtn"] := wyzGui.Add("Button", "xm y+10 w290 h28", "← Powrót do menu głównego")
+wyzUi["clearBtn"] := wyzGui.Add("Button", "x+10 yp w140 h28", "Wyczyść")
+
+AttachThemedMenuBar(wyzGui)
+ApplyThemeToGui(wyzGui)
+wyzUi["startBtn"].OnEvent("Click", StartWyzwalaczMacro)
+wyzUi["stopBtn"].OnEvent("Click", StopCurrentMacro)
+wyzUi["backBtn"].OnEvent("Click", (*) => SwitchWindow("LAUNCHER"))
+wyzUi["clearBtn"].OnEvent("Click", ClearWyzwalaczData)
+wyzGui.OnEvent("Close", (*) => ExitApp())
+
+
 ApplyWindowIcon(sssGui, iconPath)
 ApplyWindowIcon(resGui, iconPath)
 ApplyWindowIcon(figGui, iconPath)
 ApplyWindowIcon(wypGui, iconPath)
 ApplyWindowIcon(tagGui, iconPath)
+ApplyWindowIcon(wyzGui, iconPath)
 
 SprawdzAktualizacje()
 
@@ -5028,7 +5135,7 @@ CheckAndPromptFirstRunSetup() {
 }
 
 SwitchWindow(target) {
-    global running, activeMode, launcherGui, sssGui, resGui, figGui, wypGui, tagGui, RawInventoryText, sss, res, fig, wyp, bgExpWatchEnabled
+    global running, activeMode, launcherGui, sssGui, resGui, figGui, wypGui, tagGui, RawInventoryText, sss, res, fig, wyp, bgExpWatchEnabled, wyzGui, wyzUi
 
     if running {
         MsgBox("Zatrzymaj najpierw aktywne makro przed zmianą okna!", "Makro w trakcie", "Icon!")
@@ -5042,7 +5149,7 @@ SwitchWindow(target) {
 		
 		
     posOpt := "Center"
-    for guiObj in [launcherGui, sssGui, resGui, figGui, wypGui] {
+    for guiObj in [launcherGui, sssGui, resGui, figGui, wypGui, tagGui, wyzGui] {
         if IsObject(guiObj) && WinExist("ahk_id " guiObj.Hwnd) && DllCall("IsWindowVisible", "Ptr", guiObj.Hwnd) {
             guiObj.GetPos(&x, &y)
             posOpt := "x" x " y" y
@@ -5056,6 +5163,7 @@ SwitchWindow(target) {
     figGui.Hide()
     wypGui.Hide()
 	tagGui.Hide()
+	wyzGui.Hide()
 
     activeMode := target
 
@@ -5095,6 +5203,12 @@ SwitchWindow(target) {
             SyncThemedMenuBar(tagGui)
             RenderTagChips()
             tagUi["startBtn"].Focus()
+		case "WYZWALACZ":
+            AttachThemedMenuBar(wyzGui)
+            UpdateWyzwalaczCostPreview()
+            wyzGui.Show("AutoSize " posOpt)
+            SyncThemedMenuBar(wyzGui)
+            wyzUi["widList"].Focus()
     }
 }
 
@@ -5103,7 +5217,7 @@ SwitchWindow(target) {
 ; =====================================================================
 
 BackToMenu(*) {
-    global running, launcherGui, sssGui, resGui, figGui, wypGui, activeMode, tagGui
+    global running, launcherGui, sssGui, resGui, figGui, wypGui, activeMode, tagGui, wyzGui
 	
     if running {
         msgResult := MsgBox(
@@ -5120,6 +5234,7 @@ BackToMenu(*) {
         SetWypControlsState(true)
         SetFavoriteControlsState(true)
 		SetTagControlsState(true)
+		SetWyzControlsState(true)
     }
 
     ClearHoverTooltip()
@@ -5128,6 +5243,7 @@ BackToMenu(*) {
     figGui.Hide()
     wypGui.Hide()
 	tagGui.Hide()
+	wyzGui.Hide()
 	if (activeMode != "" && activeMode != "LAUNCHER")
         ResetModuleForm(activeMode)
 		
@@ -5655,6 +5771,8 @@ F8:: {
         StartExpeditionsMacro()
 	else if (activeMode = "TAGOWANIE")
         StartTaggingMacro()
+	else if (activeMode = "WYZWALACZ")
+        StartWyzwalaczMacro()
 }
 
 F9::StopCurrentMacro()
@@ -5797,9 +5915,9 @@ ToggleBgExpWebhookAction(*) {
 }
 
 IsAppMinimizedOrHidden() {
-    global launcherGui, sssGui, resGui, figGui, wypGui, tagGui
-	
-	for guiObj in [launcherGui, sssGui, resGui, figGui, wypGui, tagGui] {
+    global launcherGui, sssGui, resGui, figGui, wypGui, tagGui, wyzGui
+
+    for guiObj in [launcherGui, sssGui, resGui, figGui, wypGui, tagGui, wyzGui] {
         if IsObject(guiObj) && WinExist("ahk_id " guiObj.Hwnd) {
             if DllCall("IsWindowVisible", "Ptr", guiObj.Hwnd) {
                 minMax := WinGetMinMax("ahk_id " guiObj.Hwnd)
@@ -7991,6 +8109,189 @@ RunTaggingMacro() {
 }
 
 ; =====================================
+; LOGIKA 6: WYZWALACZ KART
+; =====================================
+
+ParseProfileStatInt(statKey, &outVal) {
+    global profileStats
+    outVal := 0
+    if !profileStats.Has(statKey)
+        return false
+    raw := Trim(String(profileStats[statKey]))
+    if (raw = "" || raw = "—")
+        return false
+    clean := RegExReplace(raw, "[^\d\-]", "")
+    if RegExMatch(clean, "^-?\d+$") {
+        outVal := Integer(clean)
+        return true
+    }
+    return false
+}
+
+GetWyzwalaczCostPerCard(karmaVal) {
+    if (karmaVal <= -2000 || karmaVal >= 2000)
+        return 150
+    return 200
+}
+
+ExtractUniqueWids(rawText) {
+    wids := []
+    seen := Map()
+    pos := 1
+    while RegExMatch(rawText, "\b(\d+)\b", &m, pos) {
+        w := m[1]
+        if !seen.Has(w) {
+            seen[w] := true
+            wids.Push(w)
+        }
+        pos := m.Pos + m.Len
+    }
+    return wids
+}
+
+UpdateWyzwalaczCostPreview(*) {
+    global wyzUi, running
+
+    if !IsObject(wyzUi) || !wyzUi.Has("widList")
+        return
+
+    theme := GetTheme()
+    hasCt := ParseProfileStatInt("CT", &ctBalance)
+    hasKarma := ParseProfileStatInt("KARMA", &karmaVal)
+    costPerCard := hasKarma ? GetWyzwalaczCostPerCard(karmaVal) : 200
+
+    ctText := hasCt ? FormatStatNumber(ctBalance) : "—"
+    karmaText := hasKarma ? FormatStatNumber(karmaVal) : "—"
+
+    wyzUi["walletText"].Text := "Saldo CT: " ctText "  |  Karma: " karmaText " (koszt: " costPerCard " CT/karta)"
+    wyzUi["walletText"].SetFont("c" theme.text)
+
+    wids := ExtractUniqueWids(GetRealEditValue(wyzUi["widList"]))
+    totalCost := wids.Length * costPerCard
+
+    wyzUi["costText"].Text := "Unikalnych kart: " wids.Length "  |  Koszt operacji: " FormatStatNumber(totalCost) " CT"
+    wyzUi["costText"].SetFont("c" theme.mutedText)
+
+    insufficientCt := (hasCt && totalCost > ctBalance)
+
+    if insufficientCt {
+        missing := totalCost - ctBalance
+        errColor := theme.isDark ? "FF6B6B" : "C62828"
+        wyzUi["warnText"].SetFont("c" errColor)
+        wyzUi["warnText"].Text := "⚠ Przekroczono saldo CT! Brakuje " FormatStatNumber(missing) " CT"
+        wyzUi["startBtn"].Enabled := false
+    } else {
+        wyzUi["warnText"].Text := ""
+        wyzUi["startBtn"].Enabled := (!running && wids.Length > 0)
+    }
+
+    wyzUi["walletText"].Redraw()
+    wyzUi["costText"].Redraw()
+    wyzUi["warnText"].Redraw()
+}
+
+ClearWyzwalaczData(*) {
+    global wyzUi, running
+    if running
+        return
+    wyzUi["widList"].Value := ""
+    SyncSinglePlaceholder(wyzUi["widList"].Hwnd)
+    wyzUi["statusText"].Text := "Wyczyszczono listę WIDów."
+    UpdateWyzwalaczCostPreview()
+    ToolTip("Wyczyszczono listę")
+    SetTimer(() => ToolTip(), -1200)
+}
+
+SetWyzControlsState(enabled) {
+    global wyzUi
+    if !IsObject(wyzUi) || !wyzUi.Has("startBtn")
+        return
+    wyzUi["stopBtn"].Enabled := !enabled
+    wyzUi["backBtn"].Enabled := enabled
+    wyzUi["widList"].Enabled := enabled
+    wyzUi["clearBtn"].Enabled := enabled
+    if enabled
+        UpdateWyzwalaczCostPreview()
+    else
+        wyzUi["startBtn"].Enabled := false
+}
+
+StartWyzwalaczMacro(*) {
+    global running, sendCount, commands, wyzUi
+
+    if running {
+        ToolTip("Makro jest już uruchomione!")
+        SetTimer(() => ToolTip(), -1500)
+        return
+    }
+
+    wids := ExtractUniqueWids(GetRealEditValue(wyzUi["widList"]))
+    if (wids.Length = 0) {
+        MsgBox("Nie wykryto żadnych numerów WID w wklejonym tekście.", "Brak kart", "Icon!")
+        wyzUi["widList"].Focus()
+        return
+    }
+
+    hasCt := ParseProfileStatInt("CT", &ctBalance)
+    hasKarma := ParseProfileStatInt("KARMA", &karmaVal)
+    costPerCard := hasKarma ? GetWyzwalaczCostPerCard(karmaVal) : 200
+    totalCost := wids.Length * costPerCard
+
+    if (hasCt && totalCost > ctBalance) {
+        UpdateWyzwalaczCostPreview()
+        return
+    }
+
+    commands := []
+    for _, w in wids {
+        commands.Push("s.wyzwol " . w)
+    }
+
+    running := true
+    sendCount := 0
+    SetWyzControlsState(false)
+    wyzUi["statusText"].Text := "Rozpoczęto: 0 / " commands.Length " kart"
+
+    ToolTip("WYZWALACZ URUCHOMIONY (" commands.Length " kart)")
+    SetTimer(() => ToolTip(), -1800)
+
+    SetTimer(RunWyzwalaczMacro, -10)
+}
+
+RunWyzwalaczMacro() {
+    global running, commands, sendCount, wyzUi
+
+    for command in commands {
+        if !running
+            break
+
+        channel := Mod(sendCount, 2) = 0 ? "komendy-1" : "komendy-2"
+        wyzUi["statusText"].Text := "Wysyłanie (" (sendCount + 1) " / " commands.Length ") → #" channel
+
+        if !SendToChannel(channel, command)
+            break
+
+        sendCount++
+
+        if (sendCount < commands.Length) {
+            if !Wait(10000)
+                break
+        }
+    }
+
+    wasRunning := running
+    running := false
+    SetWyzControlsState(true)
+    wyzUi["statusText"].Text := "Zakończono: wysłano " sendCount " / " commands.Length " komend."
+
+    if (sendCount > 0)
+        TrackDailyStat("Release_Count", sendCount)
+
+    if wasRunning
+        MsgBox("Zakończono wyzwalanie kart (" sendCount " wysłanych komend).", "Wyzwalacz ukończony", "Iconi")
+}
+
+; =====================================
 ; WSPÓLNE FUNKCJE POMOCNICZE (DISCORD / STOPER / ZATRZYMYWANIE)
 ; =====================================
 
@@ -8126,13 +8427,14 @@ StopCurrentMacro(*) {
     SetWypControlsState(true)
     SetFavoriteControlsState(true)
 	SetTagControlsState(true)
+	SetWyzControlsState(true)
 
     ToolTip("MAKRO ZATRZYMANE")
     SetTimer(() => ToolTip(), -1500)
 }
 
 ResetModuleForm(mode) {
-    global sss, res, fig, RawInventoryText, ParsedItems, SelectedTargetQual
+    global sss, res, fig, RawInventoryText, ParsedItems, SelectedTargetQual, wyzUi
     global SkippedFigureParts, FigGeneratedCommands, FigCanBuildAll
     global tagUi, selectedTagsList, selectedRemoveTagsList
 
@@ -8180,6 +8482,13 @@ ResetModuleForm(mode) {
             selectedTagsList := []
             selectedRemoveTagsList := []
             RenderTagChips()
+		case "WYZWALACZ":
+            if IsObject(wyzUi) {
+                wyzUi["widList"].Value := ""
+                SyncSinglePlaceholder(wyzUi["widList"].Hwnd)
+                wyzUi["statusText"].Text := "Gotowy. Kanały: #komendy-1 ↔ #komendy-2"
+                UpdateWyzwalaczCostPreview()
+            }
     }
 }
 
