@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.4.6",
+    "date": "27.12.2026",
+    "changes": [
+      "[Poprawiono] powiadomienia o tych samych wyprawach teraz nie będą powielane."
+    ]
+  },
+  {
     "version": "1.4.5",
     "date": "27.12.2026",
     "changes": [

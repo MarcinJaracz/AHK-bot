@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.4.5"
+WERSJA := "1.4.6"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -1680,6 +1680,40 @@ SendExpeditionWebhook(readyCount, readyRows) {
     }
 }
 
+
+BuildSortedExpSignature(readyCommands) {
+    wids := []
+    seen := Map()
+    for _, cmd in readyCommands {
+        if RegExMatch(cmd, "(\d+)\s*$", &m) {
+            id := m[1]
+            if !seen.Has(id) {
+                seen[id] := true
+                wids.Push(id)
+            }
+        }
+    }
+
+    ; Sortowanie bąbelkowe (takie samo jak w reszcie Twojego skryptu)
+    n := wids.Length
+    loop n {
+        i := A_Index
+        loop (n - i) {
+            j := A_Index
+            if (Integer(wids[j]) > Integer(wids[j + 1])) {
+                tmp := wids[j]
+                wids[j] := wids[j + 1]
+                wids[j + 1] := tmp
+            }
+        }
+    }
+
+    sig := ""
+    for _, id in wids
+        sig .= (sig = "" ? "" : "|") . id
+    return sig
+}
+
 ; =====================================================================
 ; DZIENNE STATYSTYKI AKTYWNOŚCI (RAPORT RAZ NA DOBĘ)
 ; =====================================================================
@@ -2899,8 +2933,8 @@ global expReadyCount := 0
 global bgExpWatchEnabled := ReadBgExpWatch()
 global bgExpChecking := false
 global bgExpWebhookEnabled := ReadBgExpWebhook()
-global lastWebhookSig := ""
-global lastNotifiedSig := ""
+global lastWebhookSig := ReadIniStr("Expeditions", "LastWebhookSig", "")
+global lastNotifiedSig := ReadIniStr("Expeditions", "LastNotifiedSig", "")
 global pendingExpNotify := false
 global firstBgCheckDone := false
 
@@ -5002,26 +5036,22 @@ BackgroundProfileAndExpeditionsTick(isInitial := false) {
         RenderExpeditionsTable(result.allRows)
 
         if (expReadyCount > 0) {
-            sigParts := ""
-            for _, cmd in expReadyCommands
-                sigParts .= cmd "|"
+            sigParts := BuildSortedExpSignature(expReadyCommands)
 
             if IsObject(wyp) && wyp.Has("statusText") && wyp.Has("pullBtn") {
                 wyp["statusText"].Text := "Aktywnych: " result.allRows.Length "/10 | Gotowe do odbioru: " expReadyCount " | Kanał: #przygody"
                 wyp["pullBtn"].Enabled := true
             }
 
-            ; Powiadomienie pojawi się za każdym razem, gdy zestaw gotowych kart się zmieni (np. wróci kolejna karta),
-            ; niezależnie od tego, czy okno programu jest zminimalizowane, czy otwarte w tle
             if (bgExpWatchEnabled && sigParts != lastNotifiedSig) {
                 lastNotifiedSig := sigParts
+                WriteIniStr("Expeditions", "LastNotifiedSig", sigParts)
                 pendingExpNotify := true
 
                 kartPhrase := (expReadyCount = 1)
                     ? "Gotowa jest 1 karta"
                     : "Gotowych jest " expReadyCount " kart"
 
-                ; Wyczyszczenie poprzedniego dymka wymusza ponowne pojawienie się nowego powiadomienia w Windows 10/11
                 TrayTip()
                 Sleep(100)
                 TrayTip(
@@ -5030,13 +5060,16 @@ BackgroundProfileAndExpeditionsTick(isInitial := false) {
                     "Mute"
                 )
             }
-			if (bgExpWebhookEnabled && sigParts != lastWebhookSig) {
+            if (bgExpWebhookEnabled && sigParts != lastWebhookSig) {
                 lastWebhookSig := sigParts
+                WriteIniStr("Expeditions", "LastWebhookSig", sigParts)
                 SendExpeditionWebhook(expReadyCount, result.allRows)
             }
         } else {
             lastNotifiedSig := ""
-			lastWebhookSig := ""
+            lastWebhookSig := ""
+            WriteIniStr("Expeditions", "LastNotifiedSig", "")
+            WriteIniStr("Expeditions", "LastWebhookSig", "")
             pendingExpNotify := false
             if IsObject(wyp) && wyp.Has("statusText") && wyp.Has("pullBtn") {
                 wyp["statusText"].Text := "Aktywnych: " result.allRows.Length "/10 | Nie ma nic do odebrania | Kanał: #przygody"
