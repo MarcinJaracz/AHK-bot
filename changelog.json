@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.4.8",
+    "date": "27.12.2026",
+    "changes": [
+      "[Zmieniono] teraz użytkownik nie musi mieć włączonego launchera aby otrzymywać powiadomienia o wyprawach."
+    ]
+  },
+  {
     "version": "1.4.7",
     "date": "27.12.2026",
     "changes": [

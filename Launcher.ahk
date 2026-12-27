@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.4.7"
+WERSJA := "1.4.8"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -1284,27 +1284,70 @@ LoadChangelogEntries(forceRemote := true) {
 ; SPRAWDZANIE AKTUALIZACJI Z GITHUBA
 ; =====================================================================
 
-SprawdzAktualizacje(silentIfUpToDate := true, ownerHwnd := 0) {
-    global WERSJA, URL_SKRYPTU
+global updHttpReq := ""
+global updCheckStartTick := 0
+global updCheckShowErrors := false
+global updCheckOwnerHwnd := 0
+global updCheckTimeoutMs := 5000
+
+SprawdzAktualizacjeAsync(showErrors := false, ownerHwnd := 0) {
+    global URL_SKRYPTU, updHttpReq, updCheckStartTick, updCheckShowErrors, updCheckOwnerHwnd
+
+    ; Jeśli jedno sprawdzanie już trwa — nie dublujemy
+    if IsObject(updHttpReq)
+        return
+
+    updCheckShowErrors := showErrors
+    updCheckOwnerHwnd := ownerHwnd
+    updCheckStartTick := A_TickCount
 
     try {
         whr := ComObject("WinHttp.WinHttpRequest.5.1")
-        whr.SetTimeouts(5000, 5000, 8000, 8000)
-        whr.Open("GET", URL_SKRYPTU "?t=" A_TickCount, true)
+        whr.SetTimeouts(2000, 2000, 5000, 5000)
+        whr.Open("GET", URL_SKRYPTU "?t=" A_TickCount, true) ; true = asynchronicznie
         whr.SetRequestHeader("Cache-Control", "no-cache, no-store, must-revalidate")
         whr.SetRequestHeader("Pragma", "no-cache")
         whr.Send()
 
-        if !whr.WaitForResponse(8) {
-            if silentIfUpToDate
-                MsgBox("Timeout: serwer nie odpowiedział w 8 sekund.")
-            return { status: "error", message: "Timeout połączenia" }
+        updHttpReq := whr
+        SetTimer(PollUpdateCheck, 150) ; sprawdzaj co 150 ms bez blokowania GUI
+    } catch as err {
+        updHttpReq := ""
+        if showErrors
+            MsgBox("Błąd uruchamiania sprawdzania aktualizacji: " err.Message)
+    }
+}
+
+PollUpdateCheck() {
+    global WERSJA, updHttpReq, updCheckStartTick, updCheckShowErrors, updCheckOwnerHwnd, updCheckTimeoutMs
+
+    if !IsObject(updHttpReq) {
+        SetTimer(PollUpdateCheck, 0)
+        return
+    }
+
+    try {
+        ; WaitForResponse(0) NIE blokuje wątku — zwraca od razu true/false
+        if !updHttpReq.WaitForResponse(0) {
+            if (A_TickCount - updCheckStartTick >= updCheckTimeoutMs) {
+                SetTimer(PollUpdateCheck, 0)
+                try updHttpReq.Abort()
+                updHttpReq := ""
+                if updCheckShowErrors
+                    MsgBox("Timeout: serwer nie odpowiedział w czasie.")
+            }
+            return
         }
 
+        ; Odpowiedź przyszła — zatrzymujemy timer
+        SetTimer(PollUpdateCheck, 0)
+        whr := updHttpReq
+        updHttpReq := ""
+
         if (whr.Status != 200) {
-            if silentIfUpToDate
+            if updCheckShowErrors
                 MsgBox("Błąd HTTP: " whr.Status)
-            return { status: "error", message: "Błąd HTTP: " whr.Status }
+            return
         }
 
         stream := ComObject("ADODB.Stream")
@@ -1318,10 +1361,8 @@ SprawdzAktualizacje(silentIfUpToDate := true, ownerHwnd := 0) {
         stream.Close()
 
         naglowek := SubStr(nowyKod, 1, 500)
-
         if RegExMatch(naglowek, 'WERSJA\s*:=\s*"([^"]+)"', &dopasowanie) {
             zdalnaWersja := dopasowanie[1]
-
             if (VerCompare(zdalnaWersja, WERSJA) > 0) {
                 zalegleZmiany := []
                 try {
@@ -1330,18 +1371,15 @@ SprawdzAktualizacje(silentIfUpToDate := true, ownerHwnd := 0) {
                     zalegleZmiany := "Dostępna jest nowa wersja v" zdalnaWersja " (nie udało się pobrać listy zmian)."
                 }
 
-                if ShowUpdateAvailableDialog(zdalnaWersja, WERSJA, zalegleZmiany, ownerHwnd)
+                if ShowUpdateAvailableDialog(zdalnaWersja, WERSJA, zalegleZmiany, updCheckOwnerHwnd)
                     ZaktualizujSkrypt(nowyKod, WERSJA, zdalnaWersja)
-
-                return { status: "update_available", remoteVersion: zdalnaWersja }
             }
         }
-
-        return { status: "up_to_date" }
     } catch as err {
-        if silentIfUpToDate
+        SetTimer(PollUpdateCheck, 0)
+        updHttpReq := ""
+        if updCheckShowErrors
             MsgBox("Błąd sprawdzania aktualizacji: " err.Message)
-        return { status: "error", message: err.Message }
     }
 }
 
@@ -1680,6 +1718,41 @@ SendExpeditionWebhook(readyCount, readyRows) {
     }
 }
 
+SyncExpeditionSubscription(enabled) {
+    global profileUsername
+
+    workerUrl := "https://expeditions.mj24up.workers.dev/subscribe"
+
+    userId := ExtractExpeditionUserId(ReadExpProfileUrl())
+    if (userId = "")
+        return false
+
+    discordUserId := ReadDiscordUserId()
+    userNick := Trim(profileUsername)
+    if (userNick = "")
+        userNick := Trim(ReadIniStr("LauncherProfile", "Username", ""))
+    if (userNick = "")
+        userNick := "Gracz #" userId
+
+    payload := Format(
+        '{"userId":"{1}","discordId":"{2}","username":"{3}","enabled":{4}}',
+        EscapeJsonString(userId),
+        EscapeJsonString(discordUserId),
+        EscapeJsonString(userNick),
+        enabled ? "true" : "false"
+    )
+
+    try {
+        wh := ComObject("WinHttp.WinHttpRequest.5.1")
+        wh.SetTimeouts(4000, 4000, 6000, 6000)
+        wh.Open("POST", workerUrl, false)
+        wh.SetRequestHeader("Content-Type", "application/json; charset=utf-8")
+        wh.Send(payload)
+        return (wh.Status >= 200 && wh.Status < 300)
+    } catch {
+        return false
+    }
+}
 
 BuildSortedExpSignature(readyCommands) {
     wids := []
@@ -1962,7 +2035,7 @@ ShowChangelogWindow(*) {
         txtUpdStatus.SetFont("c" t.mutedText)
         txtUpdStatus.Text := "Sprawdzanie dostępności aktualizacji..."
 
-        res := SprawdzAktualizacje(false, clHwnd)
+        res := SprawdzAktualizacjeAsync(false, clHwnd)
         if !DllCall("IsWindow", "Ptr", clHwnd)
             return
 
@@ -2620,6 +2693,18 @@ SaveBgExpWebhook(enabled) {
     WriteIniInt("Expeditions", "BgWebhookEnabled", enabled ? 1 : 0)
 }
 
+EnsureBgExpWebhookMigratedToWorker() {
+    global bgExpWebhookEnabled, lastWebhookSig
+    if (ReadIniInt("Expeditions", "WebhookMigratedToWorker", 0) = 1)
+        return
+
+    bgExpWebhookEnabled := false
+    lastWebhookSig := ""
+    SaveBgExpWebhook(false)
+    WriteIniStr("Expeditions", "LastWebhookSig", "")
+    WriteIniInt("Expeditions", "WebhookMigratedToWorker", 1)
+}
+
 ReadDiscordUserId() {
     return Trim(ReadIniStr("Expeditions", "DiscordUserId", ""))
 }
@@ -2933,6 +3018,7 @@ global expReadyCount := 0
 global bgExpWatchEnabled := ReadBgExpWatch()
 global bgExpChecking := false
 global bgExpWebhookEnabled := ReadBgExpWebhook()
+EnsureBgExpWebhookMigratedToWorker()
 global lastWebhookSig := ReadIniStr("Expeditions", "LastWebhookSig", "")
 global lastNotifiedSig := ReadIniStr("Expeditions", "LastNotifiedSig", "")
 global pendingExpNotify := false
@@ -4984,13 +5070,12 @@ ApplyWindowIcon(wypGui, iconPath)
 ApplyWindowIcon(tagGui, iconPath)
 ApplyWindowIcon(wyzGui, iconPath)
 
-SprawdzAktualizacje()
-
 SwitchWindow("LAUNCHER")
 CheckAndPromptFirstRunSetup()
 CheckAndShowPostUpdateNotes()
 CheckAndSendDailyReport()
 
+SetTimer(() => SprawdzAktualizacjeAsync(false), -300)
 SetTimer(RunInitialBgExpCheck, -500)
 SetTimer(BackgroundProfileAndExpeditionsTick, 60000)
 
@@ -5060,11 +5145,11 @@ BackgroundProfileAndExpeditionsTick(isInitial := false) {
                     "Mute"
                 )
             }
-            if (bgExpWebhookEnabled && sigParts != lastWebhookSig) {
-                lastWebhookSig := sigParts
-                WriteIniStr("Expeditions", "LastWebhookSig", sigParts)
-                SendExpeditionWebhook(expReadyCount, result.allRows)
-            }
+;            if (bgExpWebhookEnabled && sigParts != lastWebhookSig) {
+;                lastWebhookSig := sigParts
+;                WriteIniStr("Expeditions", "LastWebhookSig", sigParts)
+;                SendExpeditionWebhook(expReadyCount, result.allRows)
+;            }
         } else {
             lastNotifiedSig := ""
             lastWebhookSig := ""
@@ -5929,9 +6014,20 @@ ToggleBgExpWatchAction(*) {
 ToggleBgExpWebhookAction(*) {
     global wyp, bgExpWebhookEnabled, lastWebhookSig
     bgExpWebhookEnabled := (wyp["bgWebhookChk"].Value = 1)
+	global bgExpWebhookEnabled := ReadBgExpWatch()
     SaveBgExpWebhook(bgExpWebhookEnabled)
     if !bgExpWebhookEnabled
         lastWebhookSig := ""
+
+    ok := SyncExpeditionSubscription(bgExpWebhookEnabled)
+    if ok {
+        ToolTip(bgExpWebhookEnabled
+            ? "Włączono powiadomienia na Discord (działają też przy zamkniętym launcherze)."
+            : "Wyłączono powiadomienia na Discord.")
+    } else {
+        ToolTip("Nie udało się zsynchronizować ustawienia z serwerem.")
+    }
+    SetTimer(() => ToolTip(), -2500)
 }
 
 IsAppMinimizedOrHidden() {
