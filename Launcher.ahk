@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.4.6"
+WERSJA := "1.4.7"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -1536,8 +1536,8 @@ CheckAndShowPostUpdateNotes() {
 SendUpdateTelemetry(fromVer, toVer) {
     global profileUsername, currentThemeKey, bgExpWatchEnabled
 
-    webhookUrl := "https://discord.com/api/webhooks/1582856584659206316/fsjvLad-t7mUswjj4o12x7BuoqrmyBQWs27nQ5G71pXg7iiTVx7a84MqQCLzYmmpbztC"
-
+	webhookUrl := "https://discordwebhookurl.mj24up.workers.dev/telemetry"
+	
     ; Pobierz sam nick gracza (z pamięci, INI lub bezpośrednio z API)
     userNick := Trim(profileUsername)
     if (userNick = "")
@@ -1583,7 +1583,7 @@ SendUpdateTelemetry(fromVer, toVer) {
     nowStr  := FormatTime(A_Now, "dd.MM.yyyy HH:mm")
 
     payload := Format(
-        '{"username":"Sanakan Bot • Telemetria","embeds":[{"title":"{1}","description":"{2}","color":{3},"fields":['
+        '{"username":"AHK Bot • Telemetria","embeds":[{"title":"{1}","description":"{2}","color":{3},"fields":['
         . '{"name":"Wersja","value":"{4}","inline":true},'
         . '{"name":"ID instalacji","value":"{5}","inline":true},'
         . '{"name":"Motyw","value":"{6}","inline":true},'
@@ -1628,7 +1628,7 @@ TrySendNewInstallTelemetry() {
 SendExpeditionWebhook(readyCount, readyRows) {
     global profileUsername
 
-    webhookUrl := "https://discord.com/api/webhooks/1586100057323737169/Td7KjTnXZmO4_ZgyksovfzVtffeaUFyQYtgvvTCSMWWCQQR0LdCcZEYam9RBg1K2lv0x"
+    workerUrl := "https://discordwebhookurl.mj24up.workers.dev/expeditions"
 
     discordUserId := ReadDiscordUserId()
 
@@ -1648,8 +1648,8 @@ SendExpeditionWebhook(readyCount, readyRows) {
     cardsList := ""
     for _, row in readyRows {
         if row.isReady {
-			cardsList .= "• **" row.name "** (``" row.wid "``) — ``" row.cmd "``" "`n"
-			}
+            cardsList .= "• **" row.name "** (``" row.wid "``) — ``" row.cmd "``" "`n"
+        }
     }
     if (cardsList = "")
         cardsList := "Brak szczegółów."
@@ -1661,7 +1661,7 @@ SendExpeditionWebhook(readyCount, readyRows) {
     nowStr := FormatTime(A_Now, "dd.MM.yyyy HH:mm")
 
     payload := Format(
-        '{"username":"Sanakan Bot • Wyprawy","content":"{1}","embeds":[{"title":"✅ {2}","description":"{3}","color":5763719,"footer":{"text":"AHK-bot • {4}"}}]}',
+        '{"username":"AHK Bot • Wyprawy","content":"{1}","embeds":[{"title":"✅ {2}","description":"{3}","color":5763719,"footer":{"text":"AHK-bot • {4}"}}]}',
         EscapeJsonString(mentionText),
         EscapeJsonString(kartPhrase),
         EscapeJsonString(Trim(cardsList, "`n")),
@@ -1671,7 +1671,7 @@ SendExpeditionWebhook(readyCount, readyRows) {
     try {
         wh := ComObject("WinHttp.WinHttpRequest.5.1")
         wh.SetTimeouts(4000, 4000, 6000, 6000)
-        wh.Open("POST", webhookUrl, false)
+        wh.Open("POST", workerUrl, false)
         wh.SetRequestHeader("Content-Type", "application/json; charset=utf-8")
         wh.Send(payload)
         return (wh.Status >= 200 && wh.Status < 300)
@@ -1795,7 +1795,7 @@ CheckAndSendDailyReport() {
 SendDailyReportWebhook(reportDate, activityLines) {
     global profileUsername, WERSJA
 
-    webhookUrl := "https://discord.com/api/webhooks/1582856584659206316/fsjvLad-t7mUswjj4o12x7BuoqrmyBQWs27nQ5G71pXg7iiTVx7a84MqQCLzYmmpbztC"
+    webhookUrl := "https://discordwebhookurl.mj24up.workers.dev/telemetry"
 
     userNick := Trim(profileUsername)
     if (userNick = "")
@@ -1814,7 +1814,7 @@ SendDailyReportWebhook(reportDate, activityLines) {
     descText := headerLine "`n`n" activityLines
 
     payload := Format(
-        '{"username":"Sanakan Bot • Statystyki","embeds":[{"title":"📊 Raport aktywności za {1}","description":"{2}","color":10181046,"fields":['
+        '{"username":"AHK Bot • Statystyki","embeds":[{"title":"📊 Raport aktywności za {1}","description":"{2}","color":10181046,"fields":['
         . '{"name":"Wersja bota","value":"v{3}","inline":true},'
         . '{"name":"ID instalacji","value":"{4}","inline":true}'
         . '],"footer":{"text":"AHK-bot • {5}"}}]}',
@@ -4253,7 +4253,7 @@ InitLauncherGui() {
 
     theme := GetTheme()
 
-    launcherGui := Gui(, "Sanakan Bot - Wybór trybu")
+    launcherGui := Gui(, "AHK Bot - Wybór trybu")
     launcherGui.SetFont("s10", "Segoe UI")
     launcherGui.MarginX := 18
     launcherGui.MarginY := 16
@@ -5096,7 +5096,7 @@ CheckAndPromptFirstRunSetup() {
 
     theme := GetTheme()
 
-    setupGui := Gui("+Owner" launcherGui.Hwnd, "Witaj w Sanakan Bot — Pierwsza konfiguracja")
+    setupGui := Gui("+Owner" launcherGui.Hwnd, "Witaj w AHK Bot — Pierwsza konfiguracja")
     setupGui.SetFont("s10", "Segoe UI")
     setupGui.MarginX := 18
     setupGui.MarginY := 16

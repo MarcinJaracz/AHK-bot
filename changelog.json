@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.4.7",
+    "date": "27.12.2026",
+    "changes": [
+      "[Zmieniono] Przekierowano ruch webhooków przez Cloudflare Workers w celu uniknięcia spamu i włamania na serwer."
+    ]
+  },
+  {
     "version": "1.4.6",
     "date": "27.12.2026",
     "changes": [
