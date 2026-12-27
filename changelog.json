@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.4.5",
+    "date": "27.12.2026",
+    "changes": [
+      "[Dodano] Ikonki do wszystkich przycisków w głównym menu."
+    ]
+  },
+  {
     "version": "1.4.4",
     "date": "26.12.2026",
     "changes": [

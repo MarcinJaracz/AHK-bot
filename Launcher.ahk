@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.4.4"
+WERSJA := "1.4.5"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -3603,12 +3603,17 @@ EnsureTagEmojiPng(tagKey, emojiChar, sizePx := 18) {
     if FileExist(outPath) && (FileGetSize(outPath) > 0)
         return outPath
 
-    ; Mapowanie kluczy tagów na kolorowe ikony Twemoji PNG (72x72, przezroczyste tło)
+    ; Mapowanie kluczy na kolorowe ikony Twemoji PNG (72x72, przezroczyste tło)
     static iconUrls := Map(
-        "fav",    "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f497.png", ; 💗
-        "trade",  "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f503.png", ; 🔃
-        "trash",  "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f5d1.png", ; 🗑️
-        "locked", "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/26d4.png"   ; ⛔
+        "fav",    "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f497.png",      ; 💗
+        "trade",  "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f503.png",      ; 🔃
+        "trash",  "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f5d1.png",      ; 🗑️
+        "locked", "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/26d4.png",       ; ⛔
+        "btn_res","https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f502.png",      ; 🔂
+        "btn_sss","https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f199.png",      ; 🆙
+        "btn_fig","https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f9ee.png",      ; 🧮
+        "btn_wyp","https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/2708.png",       ; ✈️
+		"btn_tag", "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/23-20e3.png"
     )
 
     if !iconUrls.Has(tagKey)
@@ -4157,7 +4162,7 @@ ShowLauncherWindow(posOpt := "Center") {
 
 	launcherGui.Show("w" clientW " h" clientH " " posOpt)
 	ApplyThemeToGui(launcherGui, GetTheme())
-	SyncThemedMenuBar(launcherGui)	
+	SyncThemedMenuBar(launcherGui)
     SetTimer(() => RefreshLauncherProfileAndStats(false), -100)
 }
 
@@ -4227,6 +4232,8 @@ InitLauncherGui() {
     borderPx := 5
     btnW := 260
     btnH := 42
+    innerBtnW := btnW - borderPx * 2
+    innerBtnH := btnH - borderPx * 2
     btnCenterX := 18 + (panelW - btnW) // 2
 
     initialAvatarPath := EnsureCircularAvatarCache(profileAvatarUrl, profileColorHex, avatarSize, 3)
@@ -4352,87 +4359,66 @@ InitLauncherGui() {
     launcherGui.Add("Text", "xm y" (statStartY + totalStatsH + 14) " w" panelW " Center", "Wybierz program do uruchomienia:")
     launcherGui.SetFont("Norm")
 
-    resBorderImg := CreateGradientBorderImage(btnW, btnH, borderPx, "res_border")
-    resFramePic := launcherGui.Add("Picture", "x" btnCenterX " y+12 w" btnW " h" btnH, resBorderImg)
-    resFramePic.GetPos(&resX, &resY)
-    btnOpenRestarter := launcherGui.Add(
-        "Button",
-        "x" (resX + borderPx) " y" (resY + borderPx) " w" (btnW - borderPx * 2) " h" (btnH - borderPx * 2),
-        "Restarter"
-    )
-    btnOpenRestarter.OnEvent("Click", (*) => SwitchWindow("RESTARTER"))
+    ; Pomocnicza funkcja tworząca przycisk z gradientową ramką i stabilnymi ikonkami PNG
+    AddGradientButton(borderKey, labelText, targetMode, tagKey, emojiChar, offsetX := 42, yOpt := "y+10") {
+        theme := GetTheme()
+        borderImg := CreateGradientBorderImage(btnW, btnH, borderPx, borderKey)
+        framePic := launcherGui.Add("Picture", "x" btnCenterX " " yOpt " w" btnW " h" btnH, borderImg)
+        framePic.GetPos(&fx, &fy)
 
-    sssBorderImg := CreateGradientBorderImage(btnW, btnH, borderPx, "sss_border")
-    sssFramePic := launcherGui.Add("Picture", "x" btnCenterX " y+10 w" btnW " h" btnH, sssBorderImg)
-    sssFramePic.GetPos(&sssX, &sssY)
-    btnOpenSSS := launcherGui.Add(
-        "Button",
-        "x" (sssX + borderPx) " y" (sssY + borderPx) " w" (btnW - borderPx * 2) " h" (btnH - borderPx * 2),
-        "Ulepszenie do SSS"
-    )
-    btnOpenSSS.OnEvent("Click", (*) => SwitchWindow("SSS"))
+        innerX := fx + borderPx
+        innerY := fy + borderPx
 
-    figBorderImg := CreateGradientBorderImage(btnW, btnH, borderPx, "fig_border")
-    figFramePic := launcherGui.Add("Picture", "x" btnCenterX " y+10 w" btnW " h" btnH, figBorderImg)
-    figFramePic.GetPos(&figX, &figY)
-    btnOpenFigurka := launcherGui.Add(
-        "Button",
-        "x" (figX + borderPx) " y" (figY + borderPx) " w" (btnW - borderPx * 2) " h" (btnH - borderPx * 2),
-        "Kalkulator figurki"
-    )
-    btnOpenFigurka.OnEvent("Click", (*) => SwitchWindow("FIGURKA"))
+        ; Tło przycisku jako statyczny Text (nie przykrywa ikonek)
+        bgCtrl := MarkCustomThemed(launcherGui.Add(
+            "Text",
+            "x" innerX " y" innerY " w" innerBtnW " h" innerBtnH " Background" theme.panelBg,
+            ""
+        ))
 
-    wypBorderImg := CreateGradientBorderImage(btnW, btnH, borderPx, "wyp_border")
-    wypFramePic := launcherGui.Add("Picture", "x" btnCenterX " y+10 w" btnW " h" btnH, wypBorderImg)
-    wypFramePic.GetPos(&wypX, &wypY, , &wypH)
-    btnOpenWyprawy := launcherGui.Add(
-        "Button",
-        "x" (wypX + borderPx) " y" (wypY + borderPx) " w" (btnW - borderPx * 2) " h" (btnH - borderPx * 2),
-        "Wyprawy"
-    )
-    btnOpenWyprawy.OnEvent("Click", (*) => SwitchWindow("WYPRAWY"))
-	
-	tagBorderImg := CreateGradientBorderImage(btnW, btnH, borderPx, "tag_border")
-    tagFramePic := launcherGui.Add("Picture", "x" btnCenterX " y+10 w" btnW " h" btnH, tagBorderImg)
-    tagFramePic.GetPos(&tagX, &tagY, , &tagH)
-    btnOpenTagowanie := launcherGui.Add(
-        "Button",
-        "x" (tagX + borderPx) " y" (tagY + borderPx) " w" (btnW - borderPx * 2) " h" (btnH - borderPx * 2),
-        "Tagowanie kart"
-    )
-    btnOpenTagowanie.OnEvent("Click", (*) => SwitchWindow("TAGOWANIE"))
-	
-	wyzBorderImg := CreateGradientBorderImage(btnW, btnH, borderPx, "wyz_border")
-    wyzFramePic := launcherGui.Add("Picture", "x" btnCenterX " y+10 w" btnW " h" btnH, wyzBorderImg)
-    wyzFramePic.GetPos(&wyzX, &wyzY, , &wyzH)
-    btnOpenWyzwalacz := launcherGui.Add(
-        "Button",
-        "x" (wyzX + borderPx) " y" (wyzY + borderPx) " w" (btnW - borderPx * 2) " h" (btnH - borderPx * 2),
-        "Wyzwalacz"
-    )
-    btnOpenWyzwalacz.OnEvent("Click", (*) => SwitchWindow("WYZWALACZ"))
+        ; Napis na środku
+        launcherGui.SetFont("s10 Norm", "Segoe UI")
+        lblCtrl := MarkCustomThemed(launcherGui.Add(
+            "Text",
+            "x" innerX " y" innerY " w" innerBtnW " h" innerBtnH " Center 0x200 BackgroundTrans c" theme.text,
+            labelText
+        ))
 
-    ; Kolorowe ikony Twemoji PNG po obu stronach napisu "Wyzwalacz"
-    wyzIconPath := EnsureTagEmojiPng("locked", "⛔", 18)
-    if (wyzIconPath != "" && FileExist(wyzIconPath)) {
-        iconSz := 18
-        innerBtnW := btnW - borderPx * 2
-        innerBtnH := btnH - borderPx * 2
-        wyzIconY := wyzY + borderPx + (innerBtnH - iconSz) // 2
-        wyzLeftIcon := launcherGui.Add(
-            "Picture",
-            "x" (wyzX + borderPx + 42) " y" wyzIconY " w" iconSz " h" iconSz " BackgroundTrans",
-            wyzIconPath
-        )
-        wyzRightIcon := launcherGui.Add(
-            "Picture",
-            "x" (wyzX + borderPx + innerBtnW - 42 - iconSz) " y" wyzIconY " w" iconSz " h" iconSz " BackgroundTrans",
-            wyzIconPath
-        )
-        wyzLeftIcon.OnEvent("Click", (*) => SwitchWindow("WYZWALACZ"))
-        wyzRightIcon.OnEvent("Click", (*) => SwitchWindow("WYZWALACZ"))
+        clickHandler := (*) => SwitchWindow(targetMode)
+        bgCtrl.OnEvent("Click", clickHandler)
+        lblCtrl.OnEvent("Click", clickHandler)
+        framePic.OnEvent("Click", clickHandler)
+
+        ; Ikonki PNG po obu stronach napisu
+        iconPathLocal := EnsureTagEmojiPng(tagKey, emojiChar, 18)
+        if (iconPathLocal != "" && FileExist(iconPathLocal)) {
+            iconSz := 18
+            iconY := innerY + (innerBtnH - iconSz) // 2
+            leftIcon := launcherGui.Add(
+                "Picture",
+                "x" (innerX + offsetX) " y" iconY " w" iconSz " h" iconSz " BackgroundTrans",
+                iconPathLocal
+            )
+            rightIcon := launcherGui.Add(
+                "Picture",
+                "x" (innerX + innerBtnW - offsetX - iconSz) " y" iconY " w" iconSz " h" iconSz " BackgroundTrans",
+                iconPathLocal
+            )
+            leftIcon.OnEvent("Click", clickHandler)
+            rightIcon.OnEvent("Click", clickHandler)
+        }
+
+        return framePic
     }
-	
+
+    AddGradientButton("res_border", "Restarter",          "RESTARTER", "btn_res", "🔂", 42, "y+12")
+    AddGradientButton("sss_border", "Ulepszenie do SSS",  "SSS",       "btn_sss", "🆙", 24)
+    AddGradientButton("fig_border", "Kalkulator figurki", "FIGURKA",   "btn_fig", "🧮", 24)
+    AddGradientButton("wyp_border", "Wyprawy",            "WYPRAWY",   "btn_wyp", "✈️", 42)
+    AddGradientButton("tag_border", "Tagowanie kart",     "TAGOWANIE", "btn_tag", "#️⃣", 28)
+    lastBtnFrame := AddGradientButton("wyz_border", "Wyzwalacz", "WYZWALACZ", "locked", "⛔", 42)
+    lastBtnFrame.GetPos(&wyzX, &wyzY, , &wyzH)
+
     expandBtnW := 34
     expandBtnH := 24
     expandBtnX := 18 + panelW - expandBtnW
@@ -4536,6 +4522,7 @@ InitLauncherGui() {
     drawerY += GetGuiMenuBarOffset(launcherGui)
     RenderFavoriteButtons()
     ApplyThemeToGui(launcherGui, theme)
+    launcher["refreshStatsBtn"].Focus()
     launcherGui.OnEvent("Close", (*) => ExitApp())
     ApplyWindowIcon(launcherGui, iconPath)
 }
