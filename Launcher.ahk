@@ -1,7 +1,7 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 
-WERSJA := "1.4.8"
+WERSJA := "1.4.9"
 URL_SKRYPTU := "https://raw.githubusercontent.com/MarcinJaracz/AHK-bot/main/Launcher.ahk"
 
 ; =====================================================================
@@ -2847,11 +2847,109 @@ global commands := []
 
 global launcher := Map()
 global favDrawerPinned := ReadIniInt("LauncherUI", "DrawerPinned", 0) != 0
+global minimizeToTray := ReadIniInt("LauncherUI", "MinimizeToTray", 0) != 0
 global launcherExpanded := favDrawerPinned
 global favEditMode := false
 global favChannels := ["komendy-1", "komendy-2", "przygody", "komendowe-kasyno", "pojedynkownia"]
 global favMaxItems := 10
 global favItems := LoadFavoriteCommands()
+
+global favChannelCooldowns := Map() ; klucz: StrLower(kanał) -> wartość: A_TickCount końca blokady
+global favCooldownTimerActive := false
+
+GetChannelCooldownSeconds(channelName) {
+    ch := StrLower(SanitizeChannelName(channelName))
+    if (ch = "pojedynkownia")
+        return 120
+    return 10
+}
+
+GetChannelRemainingCooldownSec(channelName) {
+    global favChannelCooldowns
+    key := StrLower(SanitizeChannelName(channelName))
+    if (key = "" || !favChannelCooldowns.Has(key))
+        return 0
+
+    remMs := favChannelCooldowns[key] - A_TickCount
+    if (remMs <= 0) {
+        favChannelCooldowns.Delete(key)
+        return 0
+    }
+    return Ceil(remMs / 1000.0)
+}
+
+StartChannelCooldown(channelName) {
+    global favChannelCooldowns, favCooldownTimerActive
+    key := StrLower(SanitizeChannelName(channelName))
+    if (key = "")
+        return
+
+    cdSec := GetChannelCooldownSeconds(key)
+    favChannelCooldowns[key] := A_TickCount + (cdSec * 1000)
+
+    if !favCooldownTimerActive {
+        favCooldownTimerActive := true
+        SetTimer(UpdateFavoriteCooldownsTick, 250) ; 250ms daje płynne i punktualne przeskoki sekund
+    }
+    UpdateFavoriteCooldownsTick()
+}
+
+UpdateFavoriteCooldownsTick() {
+    global favChannelCooldowns, favCooldownTimerActive, favItems, favBtnControls
+    global launcherExpanded, favEditMode, running
+
+    ; Usuń wygasłe wpisy
+    expiredKeys := []
+    now := A_TickCount
+    for key, endTick in favChannelCooldowns {
+        if (endTick <= now)
+            expiredKeys.Push(key)
+    }
+    for _, key in expiredKeys
+        favChannelCooldowns.Delete(key)
+
+    ; Odśwież teksty i stan przycisków (tylko gdy panel jest otwarty i nie trwa inne makro)
+    if (launcherExpanded && IsObject(favBtnControls) && favBtnControls.Length > 0) {
+        for idx, row in favBtnControls {
+            if (idx > favItems.Length)
+                continue
+
+            item := favItems[idx]
+            remSec := GetChannelRemainingCooldownSec(item.channel)
+
+            if favEditMode {
+                if (row.btn.Text != item.label) {
+                    row.btn.Text := item.label
+                    row.btn.Redraw()
+                }
+                if (!running && !row.btn.Enabled)
+                    row.btn.Enabled := true
+            } else {
+                if (remSec > 0) {
+                    newText := item.label " (" remSec "s)"
+                    if (row.btn.Text != newText) {
+                        row.btn.Text := newText
+                        row.btn.Redraw()
+                    }
+                    if row.btn.Enabled
+                        row.btn.Enabled := false
+                } else {
+                    if (row.btn.Text != item.label) {
+                        row.btn.Text := item.label
+                        row.btn.Redraw()
+                    }
+                    if (!running && !row.btn.Enabled)
+                        row.btn.Enabled := true
+                }
+            }
+        }
+    }
+
+    if (favChannelCooldowns.Count = 0) {
+        SetTimer(UpdateFavoriteCooldownsTick, 0)
+        favCooldownTimerActive := false
+    }
+}
 
 LoadFavoriteCommands() {
     global favMaxItems, favChannels
@@ -2992,6 +3090,72 @@ ShowFavItemEditor(slotIndex := 0) {
         closeModal()
         RenderFavoriteButtons()
     }
+}
+
+SaveMinimizeToTray(enabled) {
+    global minimizeToTray
+    minimizeToTray := enabled ? true : false
+    WriteIniInt("LauncherUI", "MinimizeToTray", minimizeToTray ? 1 : 0)
+}
+
+HideLauncherToTray() {
+    global launcherGui
+    ClearHoverTooltip()
+    launcherGui.Hide()
+    TrayTip("AHK Bot działa w tle.`nKliknij ikonę w zasobniku, aby przywrócić okno.", "Zminimalizowano do zasobnika", "Mute")
+}
+
+RestoreFromTray(*) {
+    global activeMode, launcherGui, sssGui, resGui, figGui, wypGui, tagGui, wyzGui
+    switch activeMode {
+        case "SSS":
+            sssGui.Show()
+            WinActivate("ahk_id " sssGui.Hwnd)
+        case "RESTARTER":
+            resGui.Show()
+            WinActivate("ahk_id " resGui.Hwnd)
+        case "FIGURKA":
+            figGui.Show()
+            WinActivate("ahk_id " figGui.Hwnd)
+        case "WYPRAWY":
+            wypGui.Show()
+            WinActivate("ahk_id " wypGui.Hwnd)
+        case "TAGOWANIE":
+            tagGui.Show()
+            WinActivate("ahk_id " tagGui.Hwnd)
+        case "WYZWALACZ":
+            wyzGui.Show()
+            WinActivate("ahk_id " wyzGui.Hwnd)
+        default:
+            ShowLauncherWindow()
+            WinActivate("ahk_id " launcherGui.Hwnd)
+    }
+}
+
+SetupCustomTrayMenu() {
+    A_TrayMenu.Delete()
+    A_TrayMenu.Add("Pokaż AHK Bot", RestoreFromTray)
+    A_TrayMenu.Add()
+    A_TrayMenu.Add("Minimalizuj do traya", ToggleTrayMenuOption)
+    A_TrayMenu.Add()
+    A_TrayMenu.Add("Zamknij całkowicie", (*) => ExitApp())
+    A_TrayMenu.Default := "Pokaż AHK Bot"
+    A_TrayMenu.ClickCount := 1
+    SyncTrayMenuCheckmark()
+}
+
+ToggleTrayMenuOption(*) {
+    global minimizeToTray
+    SaveMinimizeToTray(!minimizeToTray)
+    SyncTrayMenuCheckmark()
+}
+
+SyncTrayMenuCheckmark() {
+    global minimizeToTray
+    if minimizeToTray
+        A_TrayMenu.Check("Minimalizuj do traya")
+    else
+        A_TrayMenu.Uncheck("Minimalizuj do traya")
 }
 
 global profileUsername := ReadIniStr("LauncherProfile", "Username", "")
@@ -3998,13 +4162,20 @@ RenderFavoriteButtons() {
             if (chClean = "")
                 chClean := "komendy-1"
 
-            row.btn.Text := item.label
-			row.btn.Move(favInnerX, yPos, mainBtnW, btnH)
-			row.btn.Visible := true
-			if theme.isDark
-				try DllCall("uxtheme\SetWindowTheme", "Ptr", row.btn.Hwnd, "Str", "", "Str", "")
-			row.btn.Redraw()
-			RegisterControlTooltip(row.btn, item.cmd "  →  #" chClean)
+            remSec := GetChannelRemainingCooldownSec(chClean)
+            if (!favEditMode && remSec > 0) {
+                row.btn.Text := item.label " (" remSec "s)"
+                row.btn.Enabled := false
+            } else {
+                row.btn.Text := item.label
+                row.btn.Enabled := !running
+            }
+            row.btn.Move(favInnerX, yPos, mainBtnW, btnH)
+            row.btn.Visible := true
+            if theme.isDark
+                try DllCall("uxtheme\SetWindowTheme", "Ptr", row.btn.Hwnd, "Str", "", "Str", "")
+            row.btn.Redraw()
+            RegisterControlTooltip(row.btn, item.cmd "  →  #" chClean)
 
             row.upBtn.Move(upBtnX, yPos, moveW, btnH)
             row.upBtn.Visible := showEditCtrls
@@ -4145,6 +4316,13 @@ OnFavoriteSlotClick(slotIndex, *) {
     if (chToSend = "")
         chToSend := favChannels[1]
 
+    remSec := GetChannelRemainingCooldownSec(chToSend)
+    if (remSec > 0) {
+        ToolTip("Kanał #" chToSend " jest zablokowany. Odczekaj jeszcze " remSec "s.")
+        SetTimer(() => ToolTip(), -1500)
+        return
+    }
+
     running := true
     SetFavoriteControlsState(false)
     ToolTip("Wysyłanie #" chToSend ": " cmdToSend)
@@ -4158,12 +4336,14 @@ OnFavoriteSlotClick(slotIndex, *) {
         SetFavoriteControlsState(true)
     }
 
-    if sentOk
+    if sentOk {
         TrackDailyStat("Fav_Clicks", 1)
+        StartChannelCooldown(chToSend)
+    }
 }
 
 SetFavoriteControlsState(enabled) {
-    global launcher, favBtnControls
+    global launcher, favBtnControls, favItems, favEditMode
 
     if IsObject(launcher) {
         for ctrlKey in ["favInfoBtn", "favPinBtn", "favEditBtn", "favAddBtn", "expandBtn"] {
@@ -4173,11 +4353,17 @@ SetFavoriteControlsState(enabled) {
     }
 
     if IsObject(favBtnControls) {
-        for _, row in favBtnControls {
+        for idx, row in favBtnControls {
             if IsObject(row) {
-                row.btn.Enabled := enabled
-                row.upBtn.Enabled := enabled
-                row.downBtn.Enabled := enabled
+                if (!enabled) {
+                    row.btn.Enabled := false
+                } else if (idx <= favItems.Length && !favEditMode) {
+                    row.btn.Enabled := (GetChannelRemainingCooldownSec(favItems[idx].channel) = 0)
+                } else {
+                    row.btn.Enabled := true
+                }
+                row.upBtn.Enabled := enabled && (idx > 1)
+                row.downBtn.Enabled := enabled && (idx < favItems.Length)
                 row.delBtn.Enabled := enabled
             }
         }
@@ -4644,7 +4830,16 @@ InitLauncherGui() {
     ApplyThemeToGui(launcherGui, theme)
     launcher["refreshStatsBtn"].Focus()
     launcherGui.OnEvent("Close", (*) => ExitApp())
+	launcherGui.OnEvent("Size", OnLauncherSize)
+    SetupCustomTrayMenu()
     ApplyWindowIcon(launcherGui, iconPath)
+}
+
+OnLauncherSize(guiObj, minMax, width, height) {
+    global minimizeToTray
+    if (minMax = -1 && minimizeToTray) {
+        SetTimer(HideLauncherToTray, -10)
+    }
 }
 
 OnSSSTagChkClick(*) {
